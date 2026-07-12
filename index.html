@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatter - Ultimate Stream Chat Aggregator</title>
+    <meta name="description" content="A sleek, desktop-style chat aggregator for Twitch and YouTube live streams. Unified feed, split view, read markers, and more.">
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap"
+        rel="stylesheet">
+    <!-- CSS Stylesheet -->
+    <link rel="stylesheet" href="css/styles.css?v=2">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Native-like Titlebar -->
+        <header class="titlebar">
+            <div class="titlebar-logo">
+                <div class="logo-icon">
+                    <i data-lucide="message-square-dashed"></i>
+                </div>
+                <span class="logo-text">Chatter</span>
+                <span class="logo-tag">Stream Aggregator</span>
+            </div>
+
+            <div class="connection-status-summary">
+                <span class="status-pill twitch" id="status-twitch-pill">
+                    <span class="dot"></span> Twitch: <span class="val">Disconnected</span>
+                </span>
+                <span class="status-pill youtube" id="status-youtube-pill">
+                    <span class="dot"></span> YouTube: <span class="val">Disconnected</span>
+                </span>
+            </div>
+
+            <div class="save-indicator" id="save-indicator">
+                <i data-lucide="check-circle" class="save-icon saved"></i>
+                <i data-lucide="loader" class="save-icon saving"></i>
+                <i data-lucide="alert-circle" class="save-icon error"></i>
+                <span class="save-text">Saved</span>
+            </div>
+
+            <div class="titlebar-controls">
+                <button class="titlebar-btn" id="btn-zen-toggle" title="Toggle Focus Mode" aria-label="Toggle Focus Mode">
+                    <i data-lucide="layout"></i>
+                </button>
+                <div class="titlebar-divider"></div>
+                <button class="titlebar-btn" id="btn-minimize" title="Minimize">
+                    <i data-lucide="minus"></i>
+                </button>
+                <button class="titlebar-btn" id="btn-maximize" title="Maximize">
+                    <i data-lucide="maximize-2"></i>
+                </button>
+                <button class="titlebar-btn titlebar-close" id="btn-close" title="Close">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Layout -->
+        <div class="main-layout">
+            <!-- Sidebar Panel -->
+            <aside class="sidebar">
+                <!-- Section 1: Live Connections -->
+                <div class="sidebar-section">
+                    <h3>
+                        <i data-lucide="radio" class="section-icon"></i> Live Connections
+                    </h3>
+                    <div class="connection-box twitch" id="twitch-connection-box">
+                        <div class="conn-header">
+                            <div class="conn-badge twitch">
+                                <img class="platform-logo" src="assets/twitch-logo.svg" alt="Twitch" />
+                            </div>
+                            <div class="conn-header-text">
+                                <div class="conn-title">Twitch</div>
+                                <div class="conn-sub">Live chat via IRC WebSocket</div>
+                            </div>
+                            <div class="conn-status" id="twitch-conn-status"></div>
+                        </div>
+                        <label for="twitch-channel-input">Twitch Channel</label>
+                        <input type="text" id="twitch-channel-input" placeholder="e.g., twitchpresents" />
+                        <div class="connect-row">
+                            <button id="btn-connect-twitch" class="btn-primary btn-connect">Connect</button>
+                        </div>
+                        <div class="setting-row" style="margin-top: 8px;">
+                            <span>Enable Twitch Chat OAuth <span class="oauth-warning-wrap" id="twitch-oauth-warning" title="OAuth is enabled but your account isn't linked - chat sending, avatars and badges won't work until you relink." style="display: none;"><i data-lucide="alert-triangle" class="oauth-warning-icon"></i></span></span>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-twitch-oauth">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div class="oauth-fields" id="oauth-fields" style="display: none;">
+                            <div class="twitch-linked-profile" id="twitch-linked-profile" style="display: none; margin-bottom: 12px;">
+                                <div class="profile-linked-info">
+                                    <i data-lucide="shield-check" class="success-icon" style="color: #2ed573; width: 16px; height: 16px; margin-right: 6px;"></i>
+                                    <span>Linked as <strong id="twitch-linked-username" style="color: var(--accent-twitch);">@username</strong></span>
+                                </div>
+                                <button id="btn-unlink-twitch" class="btn-secondary disconnect-btn" style="margin-top: 8px; width: 100%;">
+                                    <i data-lucide="unlink"></i> Unlink Account
+                                </button>
+                            </div>
+                            <div id="twitch-unlinked-actions">
+                                <button id="btn-get-twitch-token" class="btn-primary" style="width: 100%; justify-content: center; margin-bottom: 8px;">
+                                    <i data-lucide="key"></i> Link Twitch Account
+                                </button>
+                            </div>
+                            
+                            <details class="advanced-oauth-details" style="margin-top: 10px;">
+                                <summary style="font-size: 0.72rem; color: var(--text-muted); cursor: pointer; user-select: none; font-weight: 600; outline: none; margin-bottom: 8px;">
+                                    Advanced OAuth Settings
+                                </summary>
+                                <div class="advanced-oauth-content" style="padding-top: 6px; display: flex; flex-direction: column; gap: 8px;">
+                                    <div class="setting-row range-setting">
+                                        <label for="twitch-client-id">Custom Client ID</label>
+                                        <input type="text" id="twitch-client-id" placeholder="Optional (Custom App Client ID)" />
+                                    </div>
+                                    <div class="setting-row range-setting">
+                                        <label for="twitch-access-token">Custom Access Token</label>
+                                        <div class="password-field">
+                                            <input type="password" id="twitch-access-token" placeholder="Optional (Custom Access Token)" />
+                                            <button type="button" class="password-reveal" data-target="twitch-access-token" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <button id="btn-test-twitch-oauth" class="btn-secondary" style="margin-top: 4px; width: 100%;">
+                                        <i data-lucide="check-circle"></i> Test Connection
+                                    </button>
+                                </div>
+                            </details>
+                            
+                            <p class="input-hint">Links Chatter with your Twitch profile to enable user profile pictures, chat sending, and badges. Click <strong>Link Twitch Account</strong>, go to <code>twitch.tv/activate</code> and enter the generated code.</p>
+                        </div>
+                        <p class="input-hint">Reads live chat using WebSockets. Enable OAuth for profile pictures, chat sending &amp; badges.</p>
+                    </div>
+
+                    <div class="connection-box oauth-box youtube" id="youtube-oauth-box">
+                        <div class="conn-header">
+                            <div class="conn-badge youtube">
+                                <img class="platform-logo" src="assets/yt-logo.svg" alt="YouTube" />
+                            </div>
+                            <div class="conn-header-text">
+                                <div class="conn-title">YouTube</div>
+                                <div class="conn-sub">Live chat via Data API</div>
+                            </div>
+                            <div class="conn-status" id="youtube-conn-status"></div>
+                        </div>
+                        <div class="setting-row">
+                            <span>Enable OAuth <span class="oauth-warning-wrap" id="youtube-oauth-warning" title="OAuth is enabled but your account isn't linked - chat sending, avatars and badges won't work until you relink." style="display: none;"><i data-lucide="alert-triangle" class="oauth-warning-icon"></i></span></span>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-youtube-oauth">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div class="oauth-fields" id="youtube-oauth-fields" style="display: none;">
+                            <div class="setting-row range-setting">
+                                <label for="youtube-channel-handle">Channel Handle</label>
+                                <div class="input-row">
+                                    <input type="text" id="youtube-channel-handle"
+                                        placeholder="@handle (auto-fills Channel ID)" />
+                                    <button id="btn-resolve-youtube-handle" class="btn-secondary" title="Fetch Channel ID from handle">
+                                        <i data-lucide="search"></i>
+                                    </button>
+                                </div>
+                                <span class="input-hint" id="youtube-handle-hint" style="margin-top: 4px;">Optional: enter your @handle to resolve your channel manually. Otherwise it's detected automatically when you link your account (requires API Key).</span>
+                            </div>
+                            <div class="youtube-linked-profile" id="youtube-linked-profile" style="display: none; margin-bottom: 12px;">
+                                <div class="profile-linked-info">
+                                    <i data-lucide="shield-check" class="success-icon" style="color: #2ed573; width: 16px; height: 16px; margin-right: 6px;"></i>
+                                    <span>Linked as <strong id="youtube-linked-username" style="color: var(--accent-youtube);">Account</strong></span>
+                                </div>
+                                <button id="btn-unlink-youtube" class="btn-secondary disconnect-btn" style="margin-top: 8px; width: 100%;">
+                                    <i data-lucide="unlink"></i> Unlink Account
+                                </button>
+                            </div>
+                            <div id="youtube-unlinked-actions">
+                                <button id="btn-get-youtube-token" class="btn-primary" style="width: 100%; justify-content: center; margin-bottom: 8px;">
+                                    <i data-lucide="key"></i> Link YouTube Account
+                                </button>
+                            </div>
+
+                            <details class="advanced-oauth-details" style="margin-top: 10px;">
+                                <summary style="font-size: 0.72rem; color: var(--text-muted); cursor: pointer; user-select: none; font-weight: 600; outline: none; margin-bottom: 8px;">
+                                    Advanced OAuth Settings
+                                </summary>
+                                <div class="advanced-oauth-content" style="padding-top: 6px; display: flex; flex-direction: column; gap: 8px;">
+                                    <div class="setting-row range-setting">
+                                        <label for="youtube-client-id">OAuth Client ID</label>
+                                        <input type="text" id="youtube-client-id"
+                                            placeholder="Google OAuth client (Web application)" />
+                                    </div>
+                                    <div class="setting-row range-setting">
+                                        <label for="youtube-client-secret">OAuth Client Secret</label>
+                                        <div class="password-field">
+                                            <input type="password" id="youtube-client-secret"
+                                                placeholder="Client secret from the same Web app client" />
+                                            <button type="button" class="password-reveal" data-target="youtube-client-secret" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="setting-row range-setting">
+                                        <label for="youtube-api-key">API Key</label>
+                                        <div class="password-field">
+                                            <input type="password" id="youtube-api-key"
+                                                placeholder="Your YouTube Data API v3 Key" />
+                                            <button type="button" class="password-reveal" data-target="youtube-api-key" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <button id="btn-test-youtube-oauth" class="btn-secondary" style="margin-top: 4px; width: 100%;">
+                                        <i data-lucide="check-circle"></i> Test Connection
+                                    </button>
+                                    <p class="input-hint">In <a
+                                            href="https://console.cloud.google.com/apis/credentials"
+                                            target="_blank" class="external-link">Google Cloud Console</a>, create an OAuth client of type <strong>Web application</strong>, enable <strong>YouTube Data API v3</strong>, and add <strong>this exact URI</strong> (copy it — no trailing slash) as an <strong>Authorized Redirect URI</strong> on that same client:
+                                        <span class="redirect-uri-row">
+                                            <code id="yt-redirect-hint">http://localhost:8890</code>
+                                            <button type="button" id="btn-copy-redirect" class="btn-mini" title="Copy URI">Copy</button>
+                                        </span>
+                                        Then add your Google account as a <strong>Test User</strong> on the consent screen (the <code>youtube.force-ssl</code> scope is restricted).</p>
+                                </div>
+                            </details>
+
+                            <div class="oauth-actions" style="margin-top: 10px;">
+                                <button id="btn-connect-youtube" class="btn-primary btn-connect">Connect</button>
+                                <a href="https://console.cloud.google.com/apis/credentials" target="_blank"
+                                    class="btn-secondary external-link"
+                                    style="text-decoration:none; justify-content:center;">
+                                    <i data-lucide="external-link"></i> Google Cloud Console
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Layout Toggle -->
+                <div class="sidebar-section">
+                    <h3><i data-lucide="layout-dashboard" class="section-icon"></i> View Layout</h3>
+                    <div class="layout-toggle-group">
+                        <button class="layout-btn active" id="btn-view-unified">
+                            <i data-lucide="rows-3"></i> Unified
+                        </button>
+                        <button class="layout-btn" id="btn-view-split">
+                            <i data-lucide="columns-3"></i> Split
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Section 3: Read Marker System -->
+                <div class="sidebar-section">
+                    <h3><i data-lucide="bookmark-check" class="section-icon"></i> Read Markers</h3>
+                    <div class="settings-block">
+                        <div class="setting-row">
+                            <span>Enable Read Markers</span>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-read-marker" checked>
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div id="read-marker-settings" style="display: flex; flex-direction: column; gap: 10px;">
+                            <div class="setting-row">
+                                <span>Scroll-to-Read Arrow</span>
+                                <label class="switch-toggle mini">
+                                    <input type="checkbox" id="toggle-scroll-to-read" checked>
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div class="setting-row range-setting">
+                                <label for="select-tick-style">Tick Style</label>
+                                <select id="select-tick-style" class="form-select">
+                                    <option value="check">Checkmark</option>
+                                    <option value="heart">Heart</option>
+                                </select>
+                            </div>
+                            <button id="btn-clear-read-marker" class="btn-accent">
+                                <i data-lucide="eraser"></i> Clear Read Markers
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 4: Theme -->
+                <div class="sidebar-section">
+                    <h3><i data-lucide="palette" class="section-icon"></i> Theme</h3>
+                    <div class="settings-block">
+                        <div class="setting-row range-setting">
+                            <label for="input-accent-color">Accent Color</label>
+                            <div class="range-display">
+                                <input type="color" id="input-accent-color" value="#78a8ff" />
+                            </div>
+                        </div>
+                        <div class="setting-row range-setting">
+                            <label>Background Theme</label>
+                            <div class="bg-theme-presets" id="bg-theme-presets">
+                            <button class="bg-preset active" data-theme="aurora" title="Aurora" style="background:#0b1020"></button>
+                            <button class="bg-preset" data-theme="midnight" title="Midnight" style="background:#0f0f1a"></button>
+                                <button class="bg-preset" data-theme="ocean" title="Ocean" style="background:#0a1628"></button>
+                                <button class="bg-preset" data-theme="forest" title="Forest" style="background:#0f1a12"></button>
+                                <button class="bg-preset" data-theme="rose" title="Rose" style="background:#1a0f14"></button>
+                                <button class="bg-preset" data-theme="sunset" title="Sunset" style="background:#1a0f0a"></button>
+                                <button class="bg-preset" data-theme="nord" title="Nord" style="background:#1a1b2e"></button>
+                                <button class="bg-preset" data-theme="dracula" title="Dracula" style="background:#1e1428"></button>
+                                <button class="bg-preset" data-theme="tokyo" title="Tokyo Night" style="background:#1a1b26"></button>
+                                <button class="bg-preset" data-theme="catppuccin" title="Catppuccin" style="background:#1e1e2e"></button>
+                                <button class="bg-preset" data-theme="gruvbox" title="Gruvbox" style="background:#282828"></button>
+                            <button class="bg-preset" data-theme="carbon" title="Carbon" style="background:#0d1117"></button>
+                            <button class="bg-preset" data-theme="light" title="Light" style="background:#f0f0f5"></button>
+                                <button class="bg-preset bg-custom-btn" id="bg-custom-btn" data-theme="custom" title="Custom Color">
+                                    <i data-lucide="plus"></i>
+                                </button>
+                                <input type="color" id="input-bg-custom-color" value="#1a1a2e" class="bg-custom-hidden" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 5: Text & Fonts -->
+                <div class="sidebar-section">
+                    <h3><i data-lucide="type" class="section-icon"></i> Text &amp; Fonts</h3>
+                    <div class="settings-block">
+                        <div class="setting-row range-setting">
+                            <label for="select-font-family">Font Family</label>
+                            <select id="select-font-family" class="form-select">
+                                <option value="default">Default</option>
+                                <option value="system">System</option>
+                                <option value="rounded">Rounded</option>
+                                <option value="mono">Monospace</option>
+                                <option value="serif">Serif</option>
+                            </select>
+                        </div>
+                        <div class="setting-row range-setting">
+                            <label for="range-font-size">Font Size</label>
+                            <div class="range-display">
+                                <input type="range" id="range-font-size" min="10" max="24" value="15" step="1" />
+                                <span id="font-size-val" class="range-value">15px</span>
+                            </div>
+                        </div>
+                        <div class="setting-row range-setting">
+                            <label for="range-line-height">Line Spacing</label>
+                            <div class="range-display">
+                                <input type="range" id="range-line-height" min="1" max="2.2" value="1.4" step="0.1" />
+                                <span id="line-height-val" class="range-value">1.4</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 6: Timestamps -->
+                <div class="sidebar-section">
+                    <h3><i data-lucide="clock" class="section-icon"></i> Timestamps</h3>
+                    <div class="settings-block">
+                        <div class="setting-row toggle-setting">
+                            <label for="toggle-show-timestamps">Show Timestamps</label>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-show-timestamps" checked />
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row range-setting">
+                            <label for="select-time-format">Time Format</label>
+                            <select id="select-time-format" class="form-select">
+                                <option value="24h">24-hour</option>
+                                <option value="12h">12-hour</option>
+                            </select>
+                        </div>
+                        <div class="setting-row toggle-setting">
+                            <label for="toggle-show-seconds">Show Seconds</label>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-show-seconds" checked />
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 7: Messages & Layout -->
+                <div class="sidebar-section">
+                    <h3><i data-lucide="layout" class="section-icon"></i> Messages &amp; Layout</h3>
+                    <div class="settings-block">
+                        <div class="setting-row range-setting">
+                            <label for="select-chat-density">Chat Density</label>
+                            <select id="select-chat-density" class="form-select">
+                                <option value="ultra-compact">Ultra Compact</option>
+                                <option value="compact">Compact</option>
+                                <option value="standard" selected>Standard</option>
+                                <option value="relaxed">Relaxed</option>
+                                <option value="cozy">Cozy</option>
+                            </select>
+                        </div>
+                        <div class="setting-row range-setting">
+                            <label for="select-row-style">Row Style</label>
+                            <select id="select-row-style" class="form-select">
+                                <option value="none">None</option>
+                                <option value="zebra">Zebra Striping</option>
+                                <option value="platform-tint">Platform Tint</option>
+                            </select>
+                        </div>
+                        <div class="setting-row range-setting">
+                            <label for="select-anim-speed">Animation Speed</label>
+                            <select id="select-anim-speed" class="form-select">
+                                <option value="none">None</option>
+                                <option value="reduced">Reduced</option>
+                                <option value="normal" selected>Normal</option>
+                            </select>
+                        </div>
+                        <div class="setting-row range-setting">
+                            <label for="range-max-messages">Max Messages</label>
+                            <div class="range-display">
+                                <input type="range" id="range-max-messages" min="100" max="1000" value="500" step="50" />
+                                <span id="max-messages-val" class="range-value">500</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 8: Emotes & Badges -->
+                <div class="sidebar-section">
+                    <h3><i data-lucide="smile" class="section-icon"></i> Emotes &amp; Badges</h3>
+                    <div class="settings-block">
+                        <div class="setting-row range-setting">
+                            <label for="range-emote-size">Emote Size</label>
+                            <div class="range-display">
+                                <input type="range" id="range-emote-size" min="0.8" max="3" value="1.4" step="0.1" />
+                                <span id="emote-size-val" class="range-value">1.4em</span>
+                            </div>
+                        </div>
+                        <div class="setting-row range-setting">
+                            <label for="range-badge-size">Badge Size</label>
+                            <div class="range-display">
+                                <input type="range" id="range-badge-size" min="12" max="32" value="18" step="1" />
+                                <span id="badge-size-val" class="range-value">18px</span>
+                            </div>
+                        </div>
+                        <div class="setting-row toggle-setting">
+                            <label for="toggle-show-platform-badge">Platform Badge</label>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-show-platform-badge" checked />
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row toggle-setting">
+                            <label for="toggle-show-user-badges">User Badges</label>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-show-user-badges" checked />
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row toggle-setting">
+                            <label for="toggle-show-avatars">Show Avatars</label>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-show-avatars" checked />
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 9: Highlights -->
+                <div class="sidebar-section">
+                    <h3><i data-lucide="highlighter" class="section-icon"></i> Highlights</h3>
+                    <div class="settings-block">
+                        <div class="setting-row range-setting">
+                            <label for="input-highlight-keywords">Keywords</label>
+                            <input type="text" id="input-highlight-keywords" class="mute-input" placeholder="comma, separated, words" />
+                        </div>
+                        <div class="setting-row toggle-setting">
+                            <label for="toggle-highlight-mention">Highlight @mentions</label>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-highlight-mention" checked />
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sidebar Footer -->
+                <div class="sidebar-footer">
+                    <button type="button" id="btn-reset-app" class="btn-secondary btn-sm" style="width:100%;margin-bottom:8px;">
+                        <i data-lucide="rotate-ccw"></i> Reset App Data
+                    </button>
+                    <div class="sidebar-tip" id="sidebar-tip"></div>
+                </div>
+            </aside>
+
+            <!-- Chat Content Workspace -->
+            <main class="chat-viewport">
+
+                <!-- Alert Overlay Banner -->
+                <div class="alert-overlay" id="alert-overlay">
+                    <div class="alert-content">
+                        <div class="alert-icon-container">
+                            <i data-lucide="bell-ring"></i>
+                        </div>
+                        <div class="alert-text">
+                            <span class="alert-title" id="alert-title">Alert</span>
+                            <span class="alert-message" id="alert-message">...</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Unified Feed Container -->
+                <div class="chat-feed-container unified active" id="unified-feed-container">
+                    <div class="feed-header">
+                        <h2><i data-lucide="message-square-dashed"></i> Unified Chat</h2>
+                        <div class="feed-badge-group">
+                            <span class="badge twitch-indicator"><img class="platform-logo" src="assets/twitch-logo.svg" alt="Twitch" /> Twitch</span>
+                            <span class="badge youtube-indicator"><img class="platform-logo" src="assets/yt-logo.svg" alt="YouTube" /> YouTube</span>
+                        </div>
+                    </div>
+                    <div class="chat-scroller" id="unified-chat-scroller">
+                        <div class="chat-messages density-standard" id="unified-messages-list">
+                            <!-- Welcome system message -->
+                            <div class="system-message welcome-message">
+                                <div class="welcome-icon-wrap">
+                                    <i data-lucide="message-square-dashed"></i>
+                                </div>
+                            <div class="welcome-text">
+                                <strong>Welcome to Chatter!</strong>
+                                <span>Connect to Twitch or YouTube in the sidebar to start aggregating chat.</span>
+                            </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Split Feed Container -->
+                <div class="chat-feed-container split" id="split-feed-container">
+                    <div class="split-grid">
+                        <!-- Twitch Column -->
+                        <div class="split-column twitch">
+                            <div class="column-header">
+                                <h3><img class="platform-logo" src="assets/twitch-logo.svg" alt="Twitch" /> Twitch</h3>
+                                <span class="column-status" id="twitch-status-label">Disconnected</span>
+                            </div>
+                            <div class="chat-scroller" id="twitch-chat-scroller">
+                                <div class="chat-messages density-standard" id="twitch-messages-list"></div>
+                            </div>
+                        </div>
+                        <!-- YouTube Column -->
+                        <div class="split-column youtube">
+                            <div class="column-header">
+                                <h3><img class="platform-logo" src="assets/yt-logo.svg" alt="YouTube" /> YouTube</h3>
+                                <span class="column-status" id="youtube-status-label">Disconnected</span>
+                            </div>
+                            <div class="chat-scroller" id="youtube-chat-scroller">
+                                <div class="chat-messages density-standard" id="youtube-messages-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Muted Feed Container -->
+                <div class="chat-feed-container muted-feed" id="muted-feed-container">
+                    <div class="feed-header">
+                        <h2><i data-lucide="eye-off"></i> Muted Messages</h2>
+                        <div class="feed-badge-group">
+                            <span class="badge" id="muted-count-badge">0 muted</span>
+                            <button class="btn-accent btn-sm" id="btn-clear-muted-log">Clear</button>
+                        </div>
+                    </div>
+                    <div class="chat-scroller" id="muted-chat-scroller">
+                        <div class="chat-messages density-standard" id="muted-messages-list"></div>
+                    </div>
+                </div>
+
+                <!-- Chat Send Input Bar -->
+                <div class="chat-send-container" id="chat-send-container">
+                    <div class="chat-send-indicators">
+                        <span class="send-indicator twitch" id="send-indicator-twitch" title="Twitch: Unlinked">
+                            <img class="platform-logo" src="assets/twitch-logo.svg" alt="Twitch" />
+                            <span class="indicator-dot"></span>
+                        </span>
+                        <span class="send-indicator youtube" id="send-indicator-youtube" title="YouTube: Unlinked">
+                            <img class="platform-logo" src="assets/yt-logo.svg" alt="YouTube" />
+                            <span class="indicator-dot"></span>
+                        </span>
+                    </div>
+                    <input type="text" class="chat-send-input" id="chat-send-input" placeholder="Connect with OAuth to send messages..." disabled />
+                    <button class="chat-send-btn" id="chat-send-btn" disabled title="Send Message">
+                        <i data-lucide="send"></i>
+                    </button>
+                </div>
+
+                <!-- Toolbar -->
+                <div class="toolbar" id="toolbar">
+                    <button class="toolbar-btn" id="toolbar-scroll-to-read" title="Scroll to read marker">
+                        <i data-lucide="chevrons-down"></i>
+                    </button>
+                    <button class="toolbar-btn" id="toolbar-search-toggle" title="Search messages">
+                        <i data-lucide="search"></i>
+                    </button>
+                    <input type="text" class="toolbar-search-input hidden" id="toolbar-search-input" placeholder="Search messages..." />
+                    <button class="toolbar-btn" id="toolbar-mute-toggle" title="Mute settings">
+                        <i data-lucide="filter"></i>
+                    </button>
+                    <button class="toolbar-btn" id="toolbar-mute-log-toggle" title="View muted messages">
+                        <i data-lucide="eye-off"></i>
+                    </button>
+                </div>
+
+                <!-- Mute Panel (floating) -->
+                <div class="mute-panel hidden" id="mute-panel">
+                    <div class="mute-panel-header">
+                        <span>Chat Mutes</span>
+                        <button class="mute-panel-close" id="mute-panel-close"><i data-lucide="x"></i></button>
+                    </div>
+                    <div class="mute-info-note">
+                        <i data-lucide="info"></i>
+                        <div class="mute-info-text">
+                            <strong>Mute</strong> — for critical messages. Hidden from chat but saved in the <a href="#" id="mute-info-open-log">Muted Log</a> for later review.
+                            <br>
+                            <strong>Hide</strong> — for noncritical, annoying messages. Completely removed from chat. No trace left when indicator is off.
+                        </div>
+                    </div>
+                    <div class="mute-rules-list" id="mute-rules-list"></div>
+                    <div class="mute-add-form">
+                        <input type="text" id="mute-username-input" placeholder="Username (optional)" class="mute-input" />
+                        <input type="text" id="mute-keyword-input" placeholder="Keyword (optional)" class="mute-input" />
+                        <select id="mute-action-select" class="mute-select">
+                            <option value="hide">Hide</option>
+                            <option value="mute">Mute</option>
+                        </select>
+                        <button class="btn-accent btn-sm" id="btn-add-mute">+ Add</button>
+                    </div>
+                    <div class="mute-panel-footer">
+                        <div class="setting-row">
+                            <span>Show mute indicator in chat</span>
+                            <label class="switch-toggle mini">
+                                <input type="checkbox" id="toggle-mute-indicator" checked>
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- User Message History Modal -->
+    <div class="user-modal-overlay hidden" id="user-modal-overlay">
+        <div class="user-modal">
+            <div class="user-modal-header">
+                <span class="user-modal-username" id="user-modal-username"></span>
+                <div class="user-modal-actions">
+                    <button class="btn-accent btn-sm" id="btn-user-mute">
+                        <i data-lucide="filter"></i> Mute
+                    </button>
+                </div>
+                <button class="user-modal-close" id="user-modal-close"><i data-lucide="x"></i></button>
+            </div>
+            <div class="user-modal-profile" id="user-modal-profile">
+                <img class="user-modal-avatar" id="user-modal-avatar" alt="Avatar" />
+                <div class="user-modal-stats" id="user-modal-stats"></div>
+            </div>
+            <div class="user-mute-keyword-row">
+                <input type="text" id="user-mute-keyword-input" placeholder="Also mute containing..." class="mute-input" />
+                <button class="btn-accent btn-sm" id="btn-user-mute-keyword">Add</button>
+            </div>
+            <div class="user-modal-messages" id="user-modal-messages"></div>
+        </div>
+    </div>
+
+    <!-- Twitch OAuth Code Activation Modal -->
+    <div class="oauth-modal-overlay hidden" id="oauth-modal-overlay">
+        <div class="oauth-modal">
+            <div class="oauth-modal-header">
+                <h3><i data-lucide="shield-alert" class="modal-brand-icon" id="auth-modal-icon" style="color: var(--accent-twitch); width: 18px; height: 18px;"></i> <span id="auth-modal-title">Authorization</span></h3>
+                <button class="oauth-modal-close" id="oauth-modal-close-btn">&times;</button>
+            </div>
+            <div class="oauth-modal-body">
+                <p class="auth-instructions" id="auth-instructions">Please authorize Chatter:</p>
+                <div class="auth-steps">
+                    <div class="auth-step">
+                        <span class="step-num">1</span>
+                        <span class="step-text">Go to <a id="auth-activate-link" href="#" target="_blank" class="auth-link" style="color: var(--accent-primary); text-decoration: none; font-weight: 600;">the activation page</a></span>
+                    </div>
+                    <div class="auth-step">
+                        <span class="step-num">2</span>
+                        <span class="step-text">Enter this activation code:</span>
+                    </div>
+                </div>
+                
+                <div class="auth-code-box" id="auth-code-box" style="display: flex; align-items: center; justify-content: center; gap: 12px; margin: 20px 0; background: rgba(0,0,0,0.2); padding: 16px; border-radius: 10px; border: 1px solid var(--border-color);">
+                    <span class="auth-code" id="auth-code-display" style="font-family: 'Outfit', monospace; font-size: 1.8rem; font-weight: 800; color: #fff; letter-spacing: 2px;">---- ----</span>
+                    <button class="btn-primary btn-sm" id="btn-copy-auth-code" style="padding: 6px 12px; font-size: 0.75rem;">
+                        <i data-lucide="copy" style="width: 12px; height: 12px;"></i> Copy
+                    </button>
+                </div>
+                
+                <div class="auth-expiry-indicator" style="display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 20px;">
+                    <div class="spinner-mini" style="width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.1); border-top-color: var(--accent-primary); border-radius: 50%; animation: spin 1s linear infinite;"></div>
+                    <span>Waiting for authorization... Expires in <span id="auth-timer">5:00</span></span>
+                </div>
+                
+                <div class="oauth-modal-actions">
+                    <a href="#" target="_blank" class="btn-primary" id="btn-open-activate-url" style="text-decoration: none; justify-content: center; width: 100%;">
+                        <i data-lucide="external-link"></i> <span id="auth-open-label">Open Activation</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Script Files -->
+    <script src="js/storage.js?v=2"></script>
+    <script src="js/badge-manager.js?v=2"></script>
+    <script src="js/twitch-connector.js?v=2"></script>
+    <script src="js/youtube-connector.js?v=2"></script>
+    <script src="js/emote-manager.js?v=2"></script>
+    <script src="js/app.js?v=2"></script>
+    <!-- Lucide Icons CDN - loaded after app.js so initIcons works -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</body>
+
+</html>

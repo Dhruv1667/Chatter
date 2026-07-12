@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Twitch Auth Callback</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #fff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .container {
+            text-align: center;
+            padding: 40px;
+            background: #16162a;
+            border-radius: 16px;
+            border: 1px solid #333;
+            max-width: 500px;
+        }
+        h1 { color: #9146ff; }
+        .token-box {
+            background: #0f0f1a;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            word-break: break-all;
+            font-family: monospace;
+            font-size: 12px;
+            border: 1px solid #444;
+        }
+        .btn {
+            background: linear-gradient(135deg, #9146ff, #6441a5);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            margin: 10px;
+        }
+        .btn:hover { transform: translateY(-2px); }
+        .btn-secondary {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid #444;
+        }
+        .success { color: #2ed573; }
+        .error { color: #ff4757; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Twitch Authentication</h1>
+        <div id="status"></div>
+        <div id="token-display" style="display: none;">
+            <p>Your Access Token:</p>
+            <div class="token-box" id="token"></div>
+            <button class="btn" onclick="copyToken()">Copy Token</button>
+            <button class="btn btn-secondary" onclick="sendToChatter()">Send to Chatter</button>
+        </div>
+        <div id="instructions">
+            <p>Copy the token above and paste it into Chatter's Access Token field.</p>
+            <button class="btn btn-secondary" onclick="window.close()">Close Window</button>
+        </div>
+    </div>
+    <script>
+        const hash = window.location.hash;
+        if (hash) {
+            const params = new URLSearchParams(hash.substring(1));
+            const accessToken = params.get('access_token');
+            const error = params.get('error');
+            
+            if (accessToken) {
+                document.getElementById('status').innerHTML = '<p class="success">✓ Authentication successful!</p>';
+                document.getElementById('token').textContent = accessToken;
+                document.getElementById('token-display').style.display = 'block';
+                
+                // Try to send to parent window
+                if (window.opener) {
+                    window.opener.postMessage({ type: 'twitch-token', token: accessToken }, window.location.origin || 'null');
+                }
+            } else if (error) {
+                document.getElementById('status').innerHTML = `<p class="error">✗ Error: ${error}</p>`;
+            }
+        } else {
+            document.getElementById('status').innerHTML = '<p class="error">No token found in URL</p>';
+        }
+        
+        function copyToken() {
+            const token = document.getElementById('token').textContent;
+            navigator.clipboard.writeText(token);
+            alert('Token copied to clipboard!');
+        }
+        
+        function sendToChatter() {
+            if (window.opener) {
+                window.opener.postMessage({ type: 'twitch-token', token: document.getElementById('token').textContent }, window.location.origin || 'null');
+                alert('Token sent to Chatter!');
+                window.close();
+            } else {
+                alert('Chatter window not found. Please copy the token manually.');
+            }
+        }
+    </script>
+</body>
+</html>
