@@ -120,7 +120,12 @@
                                 <div class="advanced-oauth-content" style="padding-top: 6px; display: flex; flex-direction: column; gap: 8px;">
                                     <div class="setting-row range-setting">
                                         <label for="twitch-client-id">Custom Client ID</label>
-                                        <input type="text" id="twitch-client-id" placeholder="Optional (Custom App Client ID)" />
+                                        <div class="password-field">
+                                            <input type="password" id="twitch-client-id" placeholder="Optional (Custom App Client ID)" />
+                                            <button type="button" class="password-reveal" data-target="twitch-client-id" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
                                     </div>
                                     <div class="setting-row range-setting">
                                         <label for="twitch-access-token">Custom Access Token</label>
@@ -194,8 +199,13 @@
                                 <div class="advanced-oauth-content" style="padding-top: 6px; display: flex; flex-direction: column; gap: 8px;">
                                     <div class="setting-row range-setting">
                                         <label for="youtube-client-id">OAuth Client ID</label>
-                                        <input type="text" id="youtube-client-id"
-                                            placeholder="Google OAuth client (Web application)" />
+                                        <div class="password-field">
+                                            <input type="password" id="youtube-client-id"
+                                                placeholder="Google OAuth client (Web application)" />
+                                            <button type="button" class="password-reveal" data-target="youtube-client-id" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
                                     </div>
                                     <div class="setting-row range-setting">
                                         <label for="youtube-client-secret">OAuth Client Secret</label>

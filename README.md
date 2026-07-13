@@ -75,7 +75,7 @@ Then open `http://localhost:3000` (browser needed, some features may be limited 
 ### Chat Aggregation
 
 - **Twitch** — Connect via IRC WebSocket (anonymous or OAuth)
-- **YouTube** — Connect via Live Chat API polling (**a YouTube Data API key is required** to read chat). Chat shows live messages from the moment you connect (no historical backfill), and supports up to 5 API keys (from separate Google Cloud projects) that multiply your daily quota and rotate automatically when one is exhausted
+- **YouTube** — Connect via Live Chat API polling (**a YouTube Data API key is required** to read chat). Only messages sent **after** you join are shown — the live buffer predating your connection and any historical backfill are skipped, and supports up to 5 API keys (from separate Google Cloud projects) that multiply your daily quota and rotate automatically when one is exhausted
 - **Unified Feed** — All messages from all platforms in a single scrollable list
 - **Split View** — Separate columns per platform side-by-side
 
@@ -338,6 +338,12 @@ The Chat Mute system lets you filter messages by username, keyword, or both. It'
 | `Ctrl+E` | Export settings as JSON |
 | `Ctrl+I` | Import settings from JSON |
 | `Escape` | Close modals, clear search |
+
+### 12. Protected Credential Fields
+
+Sensitive fields — Twitch **Client ID** and **Access Token**, YouTube **OAuth Client ID**,
+**Client Secret**, and all **API Keys** — are masked by default (rendered as dots). Each has an
+eye toggle button next to it to reveal/hide the value, so credentials aren't exposed on screen.
 
 ---
 

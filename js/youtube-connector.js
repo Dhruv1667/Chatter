@@ -9,7 +9,7 @@ class YouTubeConnector {
         this.apiKey = '';
         this.accessToken = '';
         this.liveChatId = '';
-        this.nextPageToken = '';
+        this.connectTime = 0;
         this.isConnected = false;
         this.manualDisconnect = false;
         this.processedMessageIds = new Set();
@@ -125,6 +125,7 @@ class YouTubeConnector {
             }
 
             this.liveChatId = streamData.liveChatId;
+            this.connectTime = Date.now();
             this.isConnected = true;
             this.onStatus('active');
             this.startPolling();
@@ -308,10 +309,7 @@ class YouTubeConnector {
     async fetchMessages() {
         if (!this.liveChatId) return;
 
-        // Always call without pageToken to get the most recent messages.
-        // The YouTube Live Chat API's nextPageToken goes BACKWARD (older messages),
-        // so using it for polling would scroll into history instead of getting new messages.
-        // processedMessageIds handles deduplication with previously fetched messages.
+        // Always fetch the most recent live messages only (no historical backfill).
         const response = await this._ytGet('liveChat/messages', {
             part: 'snippet,authorDetails',
             liveChatId: this.liveChatId,
@@ -349,7 +347,14 @@ class YouTubeConnector {
         const author = item.authorDetails;
         
         if (!snippet || !author) return;
-        
+
+        // Only surface messages sent after we joined — skip the live buffer that
+        // predates the join so we never load older messages on connect.
+        if (this.connectTime && snippet.publishedAt) {
+            const published = new Date(snippet.publishedAt).getTime();
+            if (published < this.connectTime) return;
+        }
+
         const messageId = item.id;
         
         // Skip if we've already processed this message
@@ -442,7 +447,6 @@ class YouTubeConnector {
         this.stopInnerTubeBadges();
         this.isConnected = false;
         this.liveChatId = '';
-        this.nextPageToken = '';
         this.videoId = '';
         this.processedMessageIds.clear();
         this.onStatus('offline');
