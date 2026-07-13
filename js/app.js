@@ -10,6 +10,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const YT_OAUTH_REDIRECT = window.location.origin;
     const YT_OAUTH_STORAGE_KEY = 'chatterYtOAuth';
 
+    // Collect up to 5 YouTube API keys from the dedicated rows. Blank rows are
+    // ignored. Multiple keys from separate Google Cloud projects multiply the
+    // daily quota; the connector rotates across them automatically.
+    const YT_API_KEY_ROW_COUNT = 5;
+    const getYtApiKeys = () => {
+        const keys = [];
+        for (let i = 1; i <= YT_API_KEY_ROW_COUNT; i++) {
+            const el = document.getElementById('youtube-api-key-' + i);
+            const v = (el && el.value || '').trim();
+            if (v) keys.push(v);
+        }
+        return keys;
+    };
+
     // Clear any stale/empty OAuth result left over from a previous normal page load,
     // otherwise the poll would read it and report a false "no_code" failure.
     try {
@@ -272,6 +286,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     twitch.onProfileUpdate = (userId, avatarUrl) => {
         if (!avatarUrl) return;
+        // Backfill stored messages so the user-history modal avatar resolves later
+        if (state.messageLog) {
+            for (const m of state.messageLog) {
+                if (m.platform === 'twitch' && m.userId === userId && !m.avatarUrl) {
+                    m.avatarUrl = avatarUrl;
+                }
+            }
+        }
         const selector = `[data-user-id="${userId}"] .message-avatar`;
         document.querySelectorAll(selector).forEach(img => {
             img.classList.remove('avatar-loading');
@@ -290,7 +312,9 @@ document.addEventListener('DOMContentLoaded', () => {
         (msg) => handleIncomingMessage(msg),
         (status, detail) => handleYoutubeStatusChange(status, detail)
     );
-    youtube.onBulkMessages = (msgs) => handleBulkMessages(msgs);
+    youtube.onApiKeyChange = (idx, total) => {
+        showToast(`YouTube API quota reached \u2014 switched to key ${idx + 1} of ${total}.`, { type: 'warning' });
+    };
 
     const emoteManager = new EmoteManager();
     const badgeManager = new BadgeManager();
@@ -315,7 +339,7 @@ document.addEventListener('DOMContentLoaded', () => {
         youtubeClientSecret: document.getElementById('youtube-client-secret'),
         ytRedirectHint: document.getElementById('yt-redirect-hint'),
         btnCopyRedirect: document.getElementById('btn-copy-redirect'),
-        youtubeApiKey: document.getElementById('youtube-api-key'),
+        youtubeApiKeys: Array.from({ length: YT_API_KEY_ROW_COUNT }, (_, i) => document.getElementById('youtube-api-key-' + (i + 1))),
         youtubeChannelHandle: document.getElementById('youtube-channel-handle'),
         btnResolveYoutubeHandle: document.getElementById('btn-resolve-youtube-handle'),
         youtubeHandleHint: document.getElementById('youtube-channel-handle') ? document.getElementById('youtube-handle-hint') : null,
@@ -330,6 +354,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Twitch OAuth
         toggleTwitchOauth: document.getElementById('toggle-twitch-oauth'),
+        btnEnableTwitchMod: document.getElementById('btn-enable-twitch-mod'),
+        twitchModStatus: document.getElementById('twitch-mod-status'),
         oauthFields: document.getElementById('oauth-fields'),
         twitchClientId: document.getElementById('twitch-client-id'),
         twitchAccessToken: document.getElementById('twitch-access-token'),
@@ -457,6 +483,12 @@ document.addEventListener('DOMContentLoaded', () => {
         userModalClose: document.getElementById('user-modal-close'),
         userModalAvatar: document.getElementById('user-modal-avatar'),
         userModalStats: document.getElementById('user-modal-stats'),
+        userModalModeration: document.getElementById('user-modal-moderation'),
+        btnUserTimeout: document.getElementById('btn-user-timeout'),
+        btnUserBan: document.getElementById('btn-user-ban'),
+        btnUserBanYt: document.getElementById('btn-user-ban-yt'),
+        userTimeoutInput: document.getElementById('user-timeout-input'),
+        userTimeoutUnit: document.getElementById('user-timeout-unit'),
 
         // Sidebar Footer
         sidebarTip: document.getElementById('sidebar-tip'),
@@ -612,7 +644,7 @@ document.addEventListener('DOMContentLoaded', () => {
             applyAccentColor(dom.inputAccentColor.value);
         }
 
-        const DEFAULT_TWITCH_CLIENT_ID = 'vc4oycdo02qrc1iuzxa22q4qpg0m0u';
+        const DEFAULT_TWITCH_CLIENT_ID = 'kglnjg8bthvpwc56vm1a4q4ouxzoxb';
 
         // Twitch OAuth
         dom.toggleTwitchOauth.checked = cfg.twitchOAuth.enabled;
@@ -627,7 +659,12 @@ document.addEventListener('DOMContentLoaded', () => {
         toggleYoutubeOauthFields(cfg.youtubeOAuth.enabled);
         dom.youtubeClientId.value = cfg.youtubeOAuth.clientId || '';
         if (dom.youtubeClientSecret) dom.youtubeClientSecret.value = cfg.youtubeOAuth.clientSecret || '';
-        dom.youtubeApiKey.value = cfg.youtubeOAuth.apiKey || '';
+        const initialYtKeys = (Array.isArray(cfg.youtubeOAuth.apiKeys) && cfg.youtubeOAuth.apiKeys.length)
+            ? cfg.youtubeOAuth.apiKeys
+            : (cfg.youtubeOAuth.apiKey ? [cfg.youtubeOAuth.apiKey] : []);
+        initialYtKeys.slice(0, YT_API_KEY_ROW_COUNT).forEach((k, i) => {
+            if (dom.youtubeApiKeys[i]) dom.youtubeApiKeys[i].value = k || '';
+        });
         if (dom.ytRedirectHint) dom.ytRedirectHint.textContent = YT_OAUTH_REDIRECT;
         if (cfg.youtubeOAuth.accessToken) {
             youtube.accessToken = cfg.youtubeOAuth.accessToken;
@@ -651,12 +688,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 enabled: cfg.twitchOAuth.enabled,
                 clientId: resolvedClientId,
                 username: cfg.twitchOAuth.username,
-                accessToken: cfg.twitchOAuth.accessToken
+                accessToken: cfg.twitchOAuth.accessToken,
+                moderatorId: cfg.twitchOAuth.userId
             });
         }
         if (cfg.youtubeOAuth.enabled) {
             youtube.setConfig({
                 apiKey: cfg.youtubeOAuth.apiKey,
+                apiKeys: cfg.youtubeOAuth.apiKeys,
                 channelId: cfg.youtubeChannelId,
                 accessToken: cfg.youtubeOAuth.accessToken || ''
             });
@@ -671,6 +710,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cfg.youtubeOAuth.enabled && cfg.youtubeOAuth.apiKey && cfg.youtubeChannelId) {
             youtube.setConfig({
                 apiKey: cfg.youtubeOAuth.apiKey,
+                apiKeys: cfg.youtubeOAuth.apiKeys,
                 channelId: cfg.youtubeChannelId,
                 accessToken: cfg.youtubeOAuth.accessToken || ''
             });
@@ -707,6 +747,21 @@ document.addEventListener('DOMContentLoaded', () => {
         if (dom.twitchOauthWarning) {
             const needsRelink = oauth.enabled && (!oauth.accessToken || expired);
             dom.twitchOauthWarning.style.display = needsRelink ? 'inline-flex' : 'none';
+        }
+        // Moderation (channel:moderate) is an optional, separate re-auth. Show the
+        // enable button when linked without it; show a confirmation note when enabled.
+        if (dom.btnEnableTwitchMod && dom.twitchModStatus) {
+            const linked = oauth.enabled && oauth.accessToken && !expired;
+            if (linked && oauth.moderatorEnabled) {
+                dom.btnEnableTwitchMod.style.display = 'none';
+                dom.twitchModStatus.style.display = 'block';
+            } else if (linked) {
+                dom.btnEnableTwitchMod.style.display = 'block';
+                dom.twitchModStatus.style.display = 'none';
+            } else {
+                dom.btnEnableTwitchMod.style.display = 'none';
+                dom.twitchModStatus.style.display = 'none';
+            }
         }
         updateChatSendBarState();
     };
@@ -1086,6 +1141,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveConfig();
         youtube.setConfig({
             apiKey: state.config.youtubeOAuth.apiKey,
+            apiKeys: state.config.youtubeOAuth.apiKeys,
             channelId: channelId,
             accessToken: state.config.youtubeOAuth.accessToken || ''
         });
@@ -1199,122 +1255,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderMessageDOM(msg);
     };
 
-    const handleBulkMessages = async (msgs) => {
-        const unifiedFragment = document.createDocumentFragment();
-        const splitFragments = {};
 
-        // Prime badge cache before processing batch messages
-        const unseenRooms = new Set();
-        for (const msg of msgs) {
-            if (msg.platform === 'twitch' && msg.roomId
-                && !badgeManager.fetchedChannels.has(`twitch-${msg.roomId}`)
-                && !badgeManager.noCredsChannels.has(`twitch-${msg.roomId}`)) {
-                unseenRooms.add(msg.roomId);
-            }
-        }
-        if (unseenRooms.size > 0) {
-            const fetches = [];
-            for (const roomId of unseenRooms) {
-                emoteManager.fetchChannelEmotes(roomId);
-                fetches.push(badgeManager.fetchTwitchBadges(roomId, twitch.oauthConfig));
-            }
-            await Promise.all(fetches);
-        }
-
-        // Subscriber-specific badge fallback for rooms where general fetch failed
-        const subFetchRooms = new Set();
-        for (const msg of msgs) {
-            if (msg.platform === 'twitch' && msg.roomId && (msg.isSub || (msg.badges && (msg.badges.includes('subscriber/') || msg.badges.includes('founder/'))))) {
-                const badgeMap = badgeManager.twitchBadgeCache.get(msg.roomId);
-                if (!badgeMap || badgeMap.size === 0) {
-                    subFetchRooms.add(msg.roomId);
-                }
-            }
-        }
-        const subFetches = [];
-        for (const roomId of subFetchRooms) {
-            subFetches.push(badgeManager.fetchTwitchBadgeForSubscriber(roomId, twitch.oauthConfig));
-        }
-        if (subFetches.length > 0) {
-            const subResults = await Promise.all(subFetches);
-            for (let i = 0; i < subResults.length; i++) {
-                const badgeData = subResults[i];
-                if (badgeData) {
-                    const roomId = [...subFetchRooms][i];
-                    const badgeMap = badgeManager.twitchBadgeCache.get(roomId) || new Map();
-                    // Store under a generic "subscriber/0" key for easy lookup
-                    badgeMap.set('subscriber/0', {
-                        image_url_4x: badgeData.url,
-                        image_url_2x: badgeData.url,
-                        image_url_1x: badgeData.url,
-                        title: badgeData.title,
-                        description: badgeData.description
-                    });
-                    badgeManager.twitchBadgeCache.set(roomId, badgeMap);
-                }
-            }
-        }
-
-        for (const msg of msgs) {
-            const muteResult = isMessageMuted(msg);
-            if (muteResult.muted) {
-                state.mutedLog.push({ msg, ruleId: muteResult.ruleId, ruleLabel: muteResult.ruleLabel, timestamp: msg.timestamp });
-                continue;
-            }
-
-            state.messageLog.push(msg);
-            if (!state.splitMessageLog[msg.platform]) state.splitMessageLog[msg.platform] = [];
-            state.splitMessageLog[msg.platform].push(msg);
-
-            // Build unified node
-            const unifiedNode = createBulkMsgNode(msg, 'msg-unified');
-            unifiedFragment.appendChild(unifiedNode);
-
-            // Build split node
-            if (!splitFragments[msg.platform]) {
-                splitFragments[msg.platform] = { fragment: document.createDocumentFragment(), nodes: [] };
-            }
-            const splitNode = createBulkMsgNode(msg, 'msg-split');
-            splitFragments[msg.platform].fragment.appendChild(splitNode);
-            splitFragments[msg.platform].nodes.push(splitNode);
-        }
-
-        // Trim message logs if over limit
-        const maxUnifiedBulk = state.config.maxMessages || 500;
-        const maxSplitBulk = Math.round(maxUnifiedBulk * 0.6);
-        while (state.messageLog.length >= maxUnifiedBulk) {
-            const removed = state.messageLog.shift();
-            const oldEl = document.getElementById(`msg-unified-${removed.id}`);
-            if (oldEl) oldEl.remove();
-        }
-        for (const plat of Object.keys(state.splitMessageLog)) {
-            while (state.splitMessageLog[plat].length >= maxSplitBulk) {
-                const removed = state.splitMessageLog[plat].shift();
-                const oldEl = document.getElementById(`msg-split-${removed.id}`);
-                if (oldEl) oldEl.remove();
-            }
-        }
-
-        // Single DOM append for unified view
-        dom.unifiedMessagesList.appendChild(unifiedFragment);
-        scrollToBottom(dom.unifiedScroller);
-
-        // Single DOM append per split column
-        for (const [platform, data] of Object.entries(splitFragments)) {
-            const listColumn = document.getElementById(`${platform}-messages-list`);
-            if (listColumn) {
-                listColumn.appendChild(data.fragment);
-                const scrollerColumn = document.getElementById(`${platform}-chat-scroller`);
-                if (scrollerColumn) scrollToBottom(scrollerColumn);
-            }
-        }
-
-        // Init icons once for all new nodes
-        initIcons(dom.unifiedMessagesList);
-        for (const data of Object.values(splitFragments)) {
-            for (const node of data.nodes) initIcons(node);
-        }
-    };
 
     const escapeAttr = (s) => String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/"/g, '&quot;')
@@ -1378,103 +1319,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
     };
 
-    const createBulkMsgNode = (msg, targetIdPrefix) => {
-        const timestampStr = formatTimestamp(msg.timestamp);
-        let platformIcon = 'assets/twitch-logo.svg';
-        if (msg.platform === 'youtube') platformIcon = 'assets/yt-logo.svg';
 
-        let badgesHtml = '';
-        if (msg.platform === 'twitch' && msg.badges) {
-            console.log('[render] processing badges:', msg.badges, 'roomId:', msg.roomId);
-            const renderedNames = new Set();
-            for (const entry of msg.badges.split(',')) {
-                const [name] = entry.split('/');
-                if (renderedNames.has(name)) continue;
-                console.log('[render] looking up badge entry:', entry);
-                let b = badgeManager.getTwitchBadgeByKey(msg.roomId, entry, msg.subscriberMonths);
-                if (!b && (entry.startsWith('subscriber/') || entry.startsWith('founder/'))) {
-                    console.log('[render] subscriber fallback to /0 for:', entry);
-                    b = badgeManager.getTwitchBadgeByKey(msg.roomId, 'subscriber/0', msg.subscriberMonths);
-                }
-                console.log('[render] badge result for', entry, ':', b ? b.title : 'null');
-                if (b) {
-                    badgesHtml += `<img class="user-badge-img" src="${b.url}" title="${b.title}" alt="${b.title}" />`;
-                    renderedNames.add(name);
-                }
-            }
-            console.log('[render] final badgesHtml length:', badgesHtml.length);
-        }
-        if (!badgesHtml) {
-            if (msg.isMod) {
-                const modBadge = badgeManager.getModBadge();
-                if (modBadge) {
-                    badgesHtml = `<img class="user-badge-img" src="${modBadge.url}" title="${modBadge.title}" alt="${modBadge.title}" />`;
-                }
-            } else if (msg.platform === 'twitch') {
-                if (msg.isSub) {
-                    const badge = badgeManager.getTwitchBadge(msg.roomId, msg.badges, msg.subscriberMonths);
-                    badgesHtml = `<img class="user-badge-img" src="${(badge || BadgeManager.TWITCH_SUB_BADGE).url}" title="${(badge || BadgeManager.TWITCH_SUB_BADGE).title}" alt="${(badge || BadgeManager.TWITCH_SUB_BADGE).title}" />`;
-                }
-            } else if (msg.platform === 'youtube') {
-                badgesHtml = youtubeMemberBadgeHtml(msg);
-            }
-        }
-
-        const row = document.createElement('div');
-        row.className = `message-row platform-${msg.platform}`;
-        row.id = `${targetIdPrefix}-${msg.id}`;
-        row.dataset.msgId = msg.id;
-        row.dataset.platform = msg.platform;
-        row.dataset.timestamp = msg.timestamp.getTime();
-        if (msg.userId) row.dataset.userId = msg.userId;
-        if (msg.isSuperchat) row.classList.add('is-superchat');
-        getHighlightClasses(msg).forEach(c => row.classList.add(c));
-
-        const avatarUrl = msg.avatarUrl || PLACEHOLDER_GIF;
-        const isPlaceholder = !msg.avatarUrl;
-        const superchatBadge = msg.isSuperchat ? `<span class="superchat-amount">SuperChat ${msg.superchatAmount}</span>` : '';
-
-        row.innerHTML = `
-            <img src="${avatarUrl}" class="message-avatar ${isPlaceholder ? 'avatar-loading' : ''}" alt="Avatar"
-                 onerror="this.onerror=null;this.src='${PLACEHOLDER_GIF}';this.classList.remove('avatar-loading')"/>
-            <div class="message-content-wrapper">
-                <div class="message-meta">
-                    <span class="message-timestamp">${timestampStr}</span>
-                    <span class="platform-badge ${msg.platform}"><img class="platform-logo" src="${platformIcon}" alt="${msg.platform}" /></span>
-                    ${badgesHtml}
-                    <span class="message-username" style="color: ${msg.color}">${msg.username}</span>
-                </div>
-                <div class="message-text">
-                    ${superchatBadge}${glowMentions(emoteManager.renderMessage(msg.text, msg.emotes || ''))}
-                </div>
-            </div>
-            <button class="tick-mark-action" title="Mark read up to here">
-                <i data-lucide="${state.config.tickStyle === 'heart' ? 'heart' : 'check'}"></i>
-            </button>
-        `;
-
-        const tickBtn = row.querySelector('.tick-mark-action');
-        tickBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            tickBtn.classList.add('marked');
-            const currentId = targetIdPrefix.includes('unified') ? state.lastReadUnifiedId : state.lastReadSplitIds[msg.platform];
-            if (currentId) {
-                const currentEl = document.getElementById(`${targetIdPrefix}-${currentId}`);
-                if (currentEl && parseInt(currentEl.dataset.timestamp || '0') >= msg.timestamp.getTime()) return;
-            }
-            applyReadMarker(msg.id, msg.platform, targetIdPrefix.includes('unified'));
-        });
-
-        const usernameEl = row.querySelector('.message-username');
-        if (usernameEl) {
-            usernameEl.addEventListener('click', (e) => {
-                e.stopPropagation();
-                openUserModal(msg.username);
-            });
-        }
-
-        return row;
-    };
 
     const renderMutedIndicator = (msg, ruleLabel) => {
         const timestampStr = formatTimestamp(msg.timestamp);
@@ -1637,6 +1482,35 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.classList.remove('muted');
         }
         initIcons(btn);
+    };
+
+    // Track the moderation targets for the currently-open user modal so the
+    // ban/timeout buttons can act on the right platform id.
+    const currentModTargets = { twitch: null, youtube: null };
+
+    const renderUserModerationStatus = (username) => {
+        if (!dom.userModalModeration) return;
+        const msgs = state.messageLog.filter(m => m.username === username);
+        const twitchMsg = msgs.find(m => m.platform === 'twitch' && m.userId);
+        const youtubeMsg = msgs.find(m => m.platform === 'youtube' && m.userId);
+        currentModTargets.twitch = twitchMsg ? twitchMsg.userId : null;
+        currentModTargets.youtube = youtubeMsg ? youtubeMsg.userId : null;
+
+        const isTwitchMod = state.twitchStatus === 'active' && state.config.twitchOAuth.enabled && state.config.twitchOAuth.accessToken;
+        const isYoutubeMod = state.youtubeStatus === 'active' && state.config.youtubeOAuth.enabled && (youtube.accessToken || state.config.youtubeOAuth.accessToken);
+
+        const twitchOk = isTwitchMod && !!currentModTargets.twitch;
+        const youtubeOk = isYoutubeMod && !!currentModTargets.youtube;
+
+        if (dom.btnUserTimeout) dom.btnUserTimeout.disabled = !twitchOk;
+        if (dom.btnUserBan) dom.btnUserBan.disabled = !twitchOk;
+        if (dom.btnUserBanYt) dom.btnUserBanYt.disabled = !youtubeOk;
+
+        // Reflect stored default timeout in the input
+        if (dom.userTimeoutInput) dom.userTimeoutInput.value = state.config.defaultTimeoutSeconds || 600;
+        if (dom.userTimeoutUnit) dom.userTimeoutUnit.value = '1';
+
+        [dom.btnUserTimeout, dom.btnUserBan, dom.btnUserBanYt].forEach(b => b && initIcons(b));
     };
 
     const renderMessageDOM = (msg) => {
@@ -2041,6 +1915,7 @@ document.addEventListener('DOMContentLoaded', () => {
         initIcons(dom.userModalMessages);
         if (dom.userModalStats) initIcons(dom.userModalStats);
         renderUserMuteStatus(username);
+        renderUserModerationStatus(username);
     };
 
     dom.userModalClose.addEventListener('click', () => {
@@ -2154,8 +2029,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Twitch Get Token button - Device Code Grant Flow (one-click, default Client ID)
-    const DEFAULT_TWITCH_CLIENT_ID = 'vc4oycdo02qrc1iuzxa22q4qpg0m0u';
-    dom.btnGetTwitchToken.addEventListener('click', async () => {
+    const DEFAULT_TWITCH_CLIENT_ID = 'kglnjg8bthvpwc56vm1a4q4ouxzoxb';
+    // Reusable Twitch device-authorization flow. `scope` lets the base "Link"
+    // use the minimal chat scope (always works), while the optional "Enable
+    // moderation" action requests the extra `channel:moderate` scope.
+    const startTwitchDeviceAuth = async (scope) => {
         const clientId = dom.twitchClientId.value.trim() || DEFAULT_TWITCH_CLIENT_ID;
 
         dom.btnGetTwitchToken.innerHTML = '<i data-lucide="loader"></i> Starting...';
@@ -2164,13 +2042,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             // Step 1: Request device code from Twitch
-            console.log('[Twitch OAuth] Requesting device code for client_id:', clientId.substring(0, 6) + '...');
+            console.log('[Twitch OAuth] Requesting device code for client_id:', clientId.substring(0, 6) + '...', 'scope:', scope);
             const deviceResp = await fetch('https://id.twitch.tv/oauth2/device', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: new URLSearchParams({
                     client_id: clientId,
-                    scope: 'chat:read chat:edit'
+                    scope: scope
                 })
             });
 
@@ -2282,6 +2160,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         state.config.twitchOAuth.username = username;
                         state.config.twitchOAuth.tokenExpiry = tokenExpiry;
                         state.config.twitchOAuth.enabled = true;
+                        state.config.twitchOAuth.moderatorEnabled = scope.includes('channel:moderate');
                         dom.toggleTwitchOauth.checked = true;
                         toggleTwitchOauthFields(true);
                         saveConfig();
@@ -2289,8 +2168,14 @@ document.addEventListener('DOMContentLoaded', () => {
                             enabled: hasChatRead,
                             clientId: clientId,
                             username: username,
-                            accessToken: tokenData.access_token
+                            accessToken: tokenData.accessToken,
+                            moderatorId: state.config.twitchOAuth.userId || null
                         });
+                        // setOAuthConfig clears the profile cache on token change; re-seed
+                        // the linked user's avatar so it resolves immediately.
+                        if (state.config.twitchOAuth.userId && state.config.twitchOAuth.avatarUrl) {
+                            twitch.profileImageCache.set(state.config.twitchOAuth.userId, state.config.twitchOAuth.avatarUrl);
+                        }
                         hideAuthModal();
                         updateTwitchOAuthStatusUI();
                         updateChatSendBarState();
@@ -2327,11 +2212,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (err) {
             console.error('[Twitch OAuth] Device auth failed:', err.message);
-            alert(`Failed to start device auth: ${err.message}\n\nMake sure your Client ID is correct.`);
+            hideAuthModal();
+            showToast(`Twitch login failed: ${err.message}`, { type: 'error', title: 'Login failed' });
         }
 
         resetGetTokenBtn();
-    });
+    };
+
+    dom.btnGetTwitchToken.addEventListener('click', () => startTwitchDeviceAuth('chat:read chat:edit'));
+    if (dom.btnEnableTwitchMod) {
+        dom.btnEnableTwitchMod.addEventListener('click', () => startTwitchDeviceAuth('chat:read chat:edit channel:moderate'));
+    }
 
     function resetGetTokenBtn() {
         dom.btnGetTwitchToken.innerHTML = '<i data-lucide="key"></i> Link Twitch Account';
@@ -2450,6 +2341,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         youtube.setConfig({
             apiKey: state.config.youtubeOAuth.apiKey,
+            apiKeys: state.config.youtubeOAuth.apiKeys,
             channelId: state.config.youtubeChannelId,
             accessToken: tokenData.access_token
         });
@@ -2810,6 +2702,7 @@ document.addEventListener('DOMContentLoaded', () => {
             youtube.accessToken = '';
             youtube.setConfig({
                 apiKey: state.config.youtubeOAuth.apiKey,
+                apiKeys: state.config.youtubeOAuth.apiKeys,
                 channelId: state.config.youtubeChannelId,
                 accessToken: ''
             });
@@ -2840,9 +2733,11 @@ document.addEventListener('DOMContentLoaded', () => {
         toggleYoutubeOauthFields(enabled);
         state.config.youtubeOAuth.enabled = enabled;
         saveConfig();
-        if (enabled && dom.youtubeApiKey.value) {
+        if (enabled) {
+            const keys = getYtApiKeys();
             youtube.setConfig({
-                apiKey: dom.youtubeApiKey.value,
+                apiKey: keys[0] || '',
+                apiKeys: keys,
                 channelId: state.config.youtubeChannelId,
                 accessToken: state.config.youtubeOAuth.accessToken || ''
             });
@@ -2856,8 +2751,8 @@ document.addEventListener('DOMContentLoaded', () => {
             youtube.disconnect();
             return;
         }
-        const apiKey = dom.youtubeApiKey.value.trim();
-        if (!apiKey) {
+        const apiKeys = getYtApiKeys();
+        if (!apiKeys.length) {
             showToast('Please enter a YouTube API Key.', { type: 'warning' });
             return;
         }
@@ -2867,7 +2762,8 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         state.config.youtubeChannelId = channelId;
-        state.config.youtubeOAuth.apiKey = apiKey;
+        state.config.youtubeOAuth.apiKeys = apiKeys;
+        state.config.youtubeOAuth.apiKey = apiKeys[0];
         state.config.youtubeOAuth.enabled = true;
         dom.toggleYoutubeOauth.checked = true;
         toggleYoutubeOauthFields(true);
@@ -2898,9 +2794,14 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     }
-    dom.youtubeApiKey.addEventListener('input', (e) => {
-        state.config.youtubeOAuth.apiKey = e.target.value;
-        saveConfig();
+    dom.youtubeApiKeys.forEach((el) => {
+        if (!el) return;
+        el.addEventListener('input', () => {
+            const keys = getYtApiKeys();
+            state.config.youtubeOAuth.apiKeys = keys;
+            state.config.youtubeOAuth.apiKey = keys[0] || '';
+            saveConfig();
+        });
     });
 
     if (dom.youtubeChannelHandle) {
@@ -2920,7 +2821,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (handle[0] === '@') handle = handle.slice(1);
 
-        const apiKey = (dom.youtubeApiKey.value || '').trim();
+        const apiKey = getYtApiKeys()[0] || '';
         if (!apiKey) {
             if (hint) hint.textContent = 'An API Key is required (see Advanced OAuth Settings) to look up the handle.';
             return;
@@ -2964,19 +2865,20 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     dom.btnTestYoutubeOauth.addEventListener('click', async () => {
-        const apiKey = dom.youtubeApiKey.value.trim();
-        if (!apiKey) {
+        const apiKeys = getYtApiKeys();
+        if (!apiKeys.length) {
             showToast('Please enter an API Key.', { type: 'warning' });
             return;
         }
-        state.config.youtubeOAuth.apiKey = apiKey;
+        state.config.youtubeOAuth.apiKeys = apiKeys;
+        state.config.youtubeOAuth.apiKey = apiKeys[0];
         saveConfig();
         
         dom.btnTestYoutubeOauth.innerHTML = '<i data-lucide="loader"></i> Testing...';
         dom.btnTestYoutubeOauth.disabled = true;
         initIcons(dom.btnTestYoutubeOauth);
         
-        youtube.setConfig({ apiKey, channelId: 'UC_x5XG1OV2P6uZZ5FSM9Ttw' });
+        youtube.setConfig({ apiKey: apiKeys[0], apiKeys, channelId: 'UC_x5XG1OV2P6uZZ5FSM9Ttw' });
         const result = await youtube.testConnection();
         
         if (result.success) {
@@ -3196,6 +3098,59 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Persist the default timeout duration when changed
+    const persistTimeoutDefault = () => {
+        const secs = parseInt(dom.userTimeoutInput.value, 10);
+        const unit = parseInt(dom.userTimeoutUnit.value, 10) || 1;
+        if (!isNaN(secs) && secs > 0) {
+            state.config.defaultTimeoutSeconds = secs * unit;
+            saveConfig();
+        }
+    };
+    if (dom.userTimeoutInput) dom.userTimeoutInput.addEventListener('change', persistTimeoutDefault);
+    if (dom.userTimeoutUnit) dom.userTimeoutUnit.addEventListener('change', persistTimeoutDefault);
+
+    // Twitch Timeout
+    if (dom.btnUserTimeout) {
+        dom.btnUserTimeout.addEventListener('click', async () => {
+            const target = currentModTargets.twitch;
+            if (!target) return;
+            const secs = parseInt(dom.userTimeoutInput.value, 10);
+            const unit = parseInt(dom.userTimeoutUnit.value, 10) || 1;
+            const duration = (!isNaN(secs) && secs > 0) ? secs * unit : (state.config.defaultTimeoutSeconds || 600);
+            dom.btnUserTimeout.disabled = true;
+            const result = await twitch.banUser({ userId: target, duration });
+            showToast(result.message, { type: result.success ? 'success' : 'error', title: result.success ? 'Timeout applied' : 'Timeout failed' });
+            dom.btnUserTimeout.disabled = false;
+        });
+    }
+
+    // Twitch Ban (permanent)
+    if (dom.btnUserBan) {
+        dom.btnUserBan.addEventListener('click', async () => {
+            const target = currentModTargets.twitch;
+            if (!target) return;
+            if (!confirm(`Permanently ban @${dom.userModalUsername.textContent} on Twitch?`)) return;
+            dom.btnUserBan.disabled = true;
+            const result = await twitch.banUser({ userId: target, duration: 0 });
+            showToast(result.message, { type: result.success ? 'success' : 'error', title: result.success ? 'Ban applied' : 'Ban failed' });
+            dom.btnUserBan.disabled = false;
+        });
+    }
+
+    // YouTube Ban (permanent)
+    if (dom.btnUserBanYt) {
+        dom.btnUserBanYt.addEventListener('click', async () => {
+            const target = currentModTargets.youtube;
+            if (!target) return;
+            if (!confirm(`Permanently ban @${dom.userModalUsername.textContent} on YouTube?`)) return;
+            dom.btnUserBanYt.disabled = true;
+            const result = await youtube.banUser(target);
+            showToast(result.message, { type: result.success ? 'success' : 'error', title: result.success ? 'Ban applied' : 'Ban failed' });
+            dom.btnUserBanYt.disabled = false;
+        });
+    }
+
     // Font Sizing configuration
     dom.rangeFontSize.addEventListener('input', (e) => {
         const val = parseInt(e.target.value);
@@ -3391,8 +3346,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const ok = twitch.sendMessage(text);
                 if (ok) {
                     sent = true;
-                    const twitchUserId = twitchOAuth.userId || '';
-                    const twitchAvatar = twitchUserId ? twitch.getAvatarUrl(twitchUserId) : (twitchOAuth.avatarUrl || '');
+                const twitchUserId = twitchOAuth.userId || '';
+                const twitchAvatar = twitch.getAvatarUrl(twitchUserId) || twitchOAuth.avatarUrl || '';
                     // Local echo — Twitch IRC doesn't echo sent messages back
                     handleIncomingMessage({
                         id: `twitch-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,

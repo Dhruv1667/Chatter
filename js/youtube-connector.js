@@ -14,9 +14,6 @@ class YouTubeConnector {
         this.manualDisconnect = false;
         this.processedMessageIds = new Set();
         this.pollSpeed = 3000; // Poll every 3 seconds
-        this.onBulkMessages = null;
-        this._bulkBuffer = [];
-        this.isBulkLoading = false;
 
         // Real membership badges via InnerTube (unofficial). Populated as a side-channel
         // and looked up by author name when parsing official Data API messages.
@@ -26,12 +23,84 @@ class YouTubeConnector {
         this.onMemberBadges = null;    // called when new member badges are discovered
         this.proxyBase = (typeof window !== 'undefined' && window.location) ? window.location.origin : '';
         this._it = { active: false, apiKey: '', clientVersion: '', context: null, continuation: '', timeoutMs: 4000, timer: null };
+
+        // Multiple API keys: rotating across keys from different Google Cloud
+        // projects multiplies the effective daily quota (each key = 10k units).
+        this.apiKeys = [];
+        this.apiKeyIndex = 0;
+        this.onApiKeyChange = null; // optional callback(idx, total) for UI feedback
     }
 
     setConfig(config) {
         this.apiKey = config.apiKey;
         this.accessToken = config.accessToken;
         this.channelId = config.channelId;
+        // Accept an array of keys (preferred) or fall back to a single key string.
+        if (Array.isArray(config.apiKeys) && config.apiKeys.length) {
+            this.apiKeys = config.apiKeys;
+        } else if (config.apiKey) {
+            this.apiKeys = [config.apiKey];
+        } else {
+            this.apiKeys = [];
+        }
+        this.apiKeyIndex = 0;
+    }
+
+    get currentApiKey() {
+        if (Array.isArray(this.apiKeys) && this.apiKeys.length) {
+            return this.apiKeys[this.apiKeyIndex % this.apiKeys.length] || '';
+        }
+        return this.apiKey || '';
+    }
+
+    get apiKeyCount() {
+        return (Array.isArray(this.apiKeys) && this.apiKeys.length) || (this.apiKey ? 1 : 0);
+    }
+
+    _rotateApiKey() {
+        if (Array.isArray(this.apiKeys) && this.apiKeys.length > 1) {
+            this.apiKeyIndex = (this.apiKeyIndex + 1) % this.apiKeys.length;
+            if (typeof this.onApiKeyChange === 'function') {
+                try { this.onApiKeyChange(this.apiKeyIndex, this.apiKeys.length); } catch (e) { /* ignore */ }
+            }
+        }
+        return this.currentApiKey;
+    }
+
+    // GET a YouTube Data API endpoint, rotating through configured API keys when
+    // one hits its daily quota (403 quotaExceeded). Returns the Response, or null
+    // if every key is exhausted. `headers` is passed through (e.g. OAuth Bearer).
+    async _ytGet(path, paramsObj, headers = {}) {
+        const count = this.apiKeyCount;
+        if (count === 0) return null;
+        let lastResponse = null;
+        for (let attempt = 0; attempt < count; attempt++) {
+            const p = new URLSearchParams(paramsObj);
+            p.set('key', this.currentApiKey);
+            const url = `https://www.googleapis.com/youtube/v3/${path}?${p}`;
+            let resp;
+            try {
+                resp = await fetch(url, { headers });
+            } catch (err) {
+                console.warn('[YT] Network error on', path, '-', err?.message || err);
+                this._rotateApiKey();
+                lastResponse = null;
+                continue;
+            }
+            if (resp.status === 403) {
+                const body = await resp.json().catch(() => ({}));
+                const reason = body?.error?.errors?.[0]?.reason || '';
+                const msg = (body?.error?.message || '').toLowerCase();
+                if (reason === 'quotaExceeded' || reason === 'rateLimitExceeded' || msg.includes('quota')) {
+                    console.warn(`[YT] API key #${this.apiKeyIndex + 1}/${count} quota exceeded — rotating to next key`);
+                    this._rotateApiKey();
+                    lastResponse = resp;
+                    continue;
+                }
+            }
+            return resp;
+        }
+        return lastResponse;
     }
 
     async connect(channelId) {
@@ -68,24 +137,29 @@ class YouTubeConnector {
     }
 
     async getLiveStreamInfo() {
-        // Search for the channel's active live broadcast directly
-        return await this.searchLiveBroadcast();
+        // Search for the channel's active live broadcast directly (public streams)
+        const fromSearch = await this.searchLiveBroadcast();
+        if (fromSearch) return fromSearch;
+        // search.list only returns PUBLIC broadcasts, so an unlisted/private stream
+        // won't be found there. Fall back to the authenticated user's own active
+        // live broadcasts (liveBroadcasts.list covers unlisted ones the owner can see).
+        console.log('[YT] search.list found no public stream — trying authenticated liveBroadcasts (covers unlisted).');
+        return await this.getLiveStreamInfoByBroadcasts();
     }
 
     async searchLiveBroadcast() {
-        const params = new URLSearchParams({
-            part: 'snippet',
-            channelId: this.channelId,
-            eventType: 'live',
-            type: 'video',
-            key: this.apiKey,
-            maxResults: 1
-        });
-
-        const url = `https://www.googleapis.com/youtube/v3/search?${params}`;
-        
         try {
-            const response = await fetch(url);
+            const response = await this._ytGet('search', {
+                part: 'snippet',
+                channelId: this.channelId,
+                eventType: 'live',
+                type: 'video',
+                maxResults: 1
+            });
+            if (!response) {
+                this.lastError = 'YouTube API quota exceeded for today.';
+                return null;
+            }
             const data = await response.json();
 
             if (data.error) {
@@ -114,16 +188,15 @@ class YouTubeConnector {
     }
 
     async getLiveChatIdFromVideo(videoId) {
-        const params = new URLSearchParams({
-            part: 'liveStreamingDetails',
-            id: videoId,
-            key: this.apiKey
-        });
-
-        const url = `https://www.googleapis.com/youtube/v3/videos?${params}`;
-        
         try {
-            const response = await fetch(url);
+            const response = await this._ytGet('videos', {
+                part: 'liveStreamingDetails',
+                id: videoId
+            });
+            if (!response) {
+                this.lastError = 'YouTube API quota exceeded for today.';
+                return null;
+            }
             const data = await response.json();
 
             if (data.error) {
@@ -154,95 +227,64 @@ class YouTubeConnector {
         return null;
     }
 
-    startPolling() {
-        if (this.pollInterval) clearInterval(this.pollInterval);
-        
-        this.fetchOldMessages().then(() => {
-            this.startLivePolling();
-        }).catch(error => {
-            console.error('Failed to fetch old messages, starting live polling:', error);
-            this.startLivePolling();
+    // Fallback for unlisted/private live streams. liveBroadcasts.list with mine=true
+    // returns the authenticated user's own active broadcasts regardless of privacy
+    // status, unlike search.list which is public-only.
+    async getLiveStreamInfoByBroadcasts() {
+        if (!this.accessToken) {
+            console.debug('[YT] Skipping liveBroadcasts fallback — no OAuth access token');
+            return null;
+        }
+
+        const params = new URLSearchParams({
+            part: 'snippet,contentDetails,status',
+            broadcastStatus: 'active',
+            mine: 'true'
         });
+        const url = `https://www.googleapis.com/youtube/v3/liveBroadcasts?${params}`;
+
+        try {
+            const response = await fetch(url, {
+                headers: { 'Authorization': `Bearer ${this.accessToken}` }
+            });
+            const data = await response.json();
+
+            if (data.error) {
+                console.warn('[YT] liveBroadcasts.list failed:', data.error.code, data.error.message);
+                this.lastError = `YouTube API error: ${data.error.message}`;
+                return null;
+            }
+
+            const items = (data.items || []).filter(it => it.status && it.status.lifeCycleStatus === 'live');
+            if (items.length === 0) {
+                console.warn('[YT] No active (live) broadcasts for the authenticated account.');
+                return null;
+            }
+
+            const bc = items[0];
+            const liveChatId = bc.snippet && bc.snippet.liveChatId;
+            const videoId = bc.contentDetails && (bc.contentDetails.boundStreamId || bc.contentDetails.relatedVideoId);
+
+            if (liveChatId) {
+                if (videoId) this.videoId = videoId;
+                return { liveChatId, title: bc.snippet && bc.snippet.title };
+            }
+            if (videoId) {
+                return await this.getLiveChatIdFromVideo(videoId);
+            }
+            console.warn('[YT] Active broadcast has no live chat id.');
+            return null;
+        } catch (error) {
+            console.error('[YT] Failed liveBroadcasts.list:', error);
+            this.lastError = 'Network error contacting YouTube.';
+            return null;
+        }
     }
 
-    async fetchOldMessages() {
-        if (!this.liveChatId) {
-            console.warn('[YT] fetchOldMessages: no liveChatId, skipping');
-            return;
-        }
-        
-        console.log(`[YT] fetchOldMessages: liveChatId=${this.liveChatId}`);
-        let pageToken = '';
-        let pagesFetched = 0;
-        const maxPages = 5;
-        const allMessages = [];
+    startPolling() {
+        if (this.pollInterval) clearInterval(this.pollInterval);
 
-        while (pagesFetched < maxPages) {
-            try {
-                const params = new URLSearchParams({
-                    part: 'snippet,authorDetails',
-                    liveChatId: this.liveChatId,
-                    key: this.apiKey,
-                    maxResults: 200
-                });
-
-                if (pageToken) {
-                    params.append('pageToken', pageToken);
-                }
-
-                const url = `https://www.googleapis.com/youtube/v3/liveChat/messages?${params}`;
-                const response = await fetch(url);
-
-                if (!response.ok) {
-                    const errBody = await response.json().catch(() => ({}));
-                    console.error(`[YT] fetchOldMessages: HTTP ${response.status}`, errBody);
-                    break;
-                }
-
-                const data = await response.json();
-                const itemCount = data.items ? data.items.length : 0;
-                console.log(`[YT] fetchOldMessages: page ${pagesFetched + 1} got ${itemCount} items`);
-
-                if (itemCount > 0) {
-                    allMessages.push(...data.items);
-                }
-
-                if (itemCount < 200) break;
-                if (!data.nextPageToken) break;
-
-                pageToken = data.nextPageToken;
-                pagesFetched++;
-            } catch (error) {
-                console.error('[YT] fetchOldMessages: network error', error);
-                break;
-            }
-        }
-
-        console.log(`[YT] fetchOldMessages: total ${allMessages.length} old messages collected`);
-
-        // Batch-load: buffer all parsed messages, then send in one bulk callback
-        // to avoid per-message DOM rendering overhead
-        this.isBulkLoading = true;
-        this._bulkBuffer = [];
-
-        for (const item of allMessages) {
-            this.parseMessage(item);
-        }
-
-        const buffered = this._bulkBuffer.splice(0);
-        this._bulkBuffer = [];
-        this.isBulkLoading = false;
-
-        if (buffered.length > 0 && this.onBulkMessages) {
-            console.log(`[YT] fetchOldMessages: rendering ${buffered.length} messages in bulk`);
-            this.onBulkMessages(buffered);
-        }
-
-        // Do NOT set nextPageToken here — the token from paginating backwards
-        // through old messages points to even older messages. For live polling,
-        // we need to start fresh (no token) to get the most recent messages
-        // and then follow forward from there.
-        this.nextPageToken = '';
+        this.startLivePolling();
     }
 
     startLivePolling() {
@@ -270,17 +312,15 @@ class YouTubeConnector {
         // The YouTube Live Chat API's nextPageToken goes BACKWARD (older messages),
         // so using it for polling would scroll into history instead of getting new messages.
         // processedMessageIds handles deduplication with previously fetched messages.
-        const params = new URLSearchParams({
+        const response = await this._ytGet('liveChat/messages', {
             part: 'snippet,authorDetails',
             liveChatId: this.liveChatId,
-            key: this.apiKey,
             maxResults: 200
         });
 
-        const url = `https://www.googleapis.com/youtube/v3/liveChat/messages?${params}`;
-        
-        const response = await fetch(url);
-        
+        if (!response) {
+            throw new Error('YouTube API error: 403 - quota exceeded on all keys');
+        }
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
             throw new Error(`YouTube API error: ${response.status} - ${error.error?.message || 'Unknown'}`);
@@ -355,6 +395,7 @@ class YouTubeConnector {
             id: `yt-${messageId}`,
             platform: 'youtube',
             youtubeChannelId: this.channelId,
+            userId: author.channelId || '',
             username: username,
             text: messageText,
             color: color,
@@ -371,11 +412,7 @@ class YouTubeConnector {
             timestamp: new Date(snippet.publishedAt)
         };
 
-        if (this.isBulkLoading) {
-            this._bulkBuffer.push(parsedMessage);
-        } else {
-            this.onMessage(parsedMessage);
-        }
+        this.onMessage(parsedMessage);
     }
 
     generateUserColor(username) {
@@ -517,24 +554,20 @@ class YouTubeConnector {
     }
 
     async testConnection() {
-        if (!this.apiKey) {
+        if (!this.apiKeyCount) {
             return { success: false, message: 'API Key required' };
         }
 
         try {
-            const params = new URLSearchParams({
+            const response = await this._ytGet('channels', {
                 part: 'snippet',
-                id: this.channelId || 'UC_x5XG1OV2P6uZZ5FSM9Ttw', // Default to a known channel
-                key: this.apiKey
+                id: this.channelId || 'UC_x5XG1OV2P6uZZ5FSM9Ttw' // Default to a known channel
             });
 
-            const url = `https://www.googleapis.com/youtube/v3/channels?${params}`;
-            const response = await fetch(url);
-            
-            if (response.ok) {
+            if (response && response.ok) {
                 return { success: true, message: 'API Key valid' };
             } else {
-                const error = await response.json().catch(() => ({}));
+                const error = response ? await response.json().catch(() => ({})) : {};
                 return { success: false, message: error.error?.message || 'Invalid API Key' };
             }
         } catch (error) {
@@ -584,6 +617,54 @@ class YouTubeConnector {
         } catch (error) {
             console.error('[YT] Error sending message:', error);
             return false;
+        }
+    }
+
+    // Permanently ban a user from the live chat. YouTube's API only supports a
+    // permanent ban (no native timeout), so `channelId` is the banned user's id.
+    // Returns { success, message }.
+    async banUser(channelId) {
+        if (!this.liveChatId) {
+            return { success: false, message: 'Not connected to a live chat' };
+        }
+        if (!this.accessToken) {
+            return { success: false, message: 'YouTube OAuth required for moderation' };
+        }
+        if (!channelId) {
+            return { success: false, message: 'Target channel id not found' };
+        }
+
+        const url = 'https://www.googleapis.com/youtube/v3/liveChatBans?part=id,snippet';
+        const body = {
+            snippet: {
+                liveChatId: this.liveChatId,
+                type: 'permanent',
+                bannedUserDetails: {
+                    channelId: channelId
+                }
+            }
+        };
+
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${this.accessToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(body)
+            });
+            if (response.ok) {
+                return { success: true, message: `Banned user ${channelId}` };
+            } else {
+                const errBody = await response.json().catch(() => ({}));
+                const msg = errBody?.error?.message || `YouTube ban failed (${response.status})`;
+                console.error('[YT] Ban user failed:', response.status, errBody);
+                return { success: false, message: msg };
+            }
+        } catch (error) {
+            console.error('[YT] Error banning user:', error);
+            return { success: false, message: 'Network error during moderation' };
         }
     }
 }

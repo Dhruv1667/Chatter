@@ -108,6 +108,10 @@
                                     <i data-lucide="key"></i> Link Twitch Account
                                 </button>
                             </div>
+                            <button id="btn-enable-twitch-mod" class="btn-secondary" style="margin-top: 8px; width: 100%; display: none;">
+                                <i data-lucide="shield"></i> Enable moderation (ban / timeout)
+                            </button>
+                            <p id="twitch-mod-status" class="input-hint" style="display: none; color: #2ed573; margin-top: 6px;">Moderation enabled</p>
                             
                             <details class="advanced-oauth-details" style="margin-top: 10px;">
                                 <summary style="font-size: 0.72rem; color: var(--text-muted); cursor: pointer; user-select: none; font-weight: 600; outline: none; margin-bottom: 8px;">
@@ -204,15 +208,51 @@
                                         </div>
                                     </div>
                                     <div class="setting-row range-setting">
-                                        <label for="youtube-api-key">API Key</label>
+                                        <label for="youtube-api-key-1">API Key 1</label>
                                         <div class="password-field">
-                                            <input type="password" id="youtube-api-key"
-                                                placeholder="Your YouTube Data API v3 Key" />
-                                            <button type="button" class="password-reveal" data-target="youtube-api-key" title="Show/Hide" aria-label="Show or hide">
+                                            <input type="password" id="youtube-api-key-1" placeholder="Leave blank if unused" />
+                                            <button type="button" class="password-reveal" data-target="youtube-api-key-1" title="Show/Hide" aria-label="Show or hide">
                                                 <i data-lucide="eye"></i>
                                             </button>
                                         </div>
                                     </div>
+                                    <div class="setting-row range-setting">
+                                        <label for="youtube-api-key-2">API Key 2</label>
+                                        <div class="password-field">
+                                            <input type="password" id="youtube-api-key-2" placeholder="Leave blank if unused" />
+                                            <button type="button" class="password-reveal" data-target="youtube-api-key-2" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="setting-row range-setting">
+                                        <label for="youtube-api-key-3">API Key 3</label>
+                                        <div class="password-field">
+                                            <input type="password" id="youtube-api-key-3" placeholder="Leave blank if unused" />
+                                            <button type="button" class="password-reveal" data-target="youtube-api-key-3" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="setting-row range-setting">
+                                        <label for="youtube-api-key-4">API Key 4</label>
+                                        <div class="password-field">
+                                            <input type="password" id="youtube-api-key-4" placeholder="Leave blank if unused" />
+                                            <button type="button" class="password-reveal" data-target="youtube-api-key-4" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="setting-row range-setting">
+                                        <label for="youtube-api-key-5">API Key 5</label>
+                                        <div class="password-field">
+                                            <input type="password" id="youtube-api-key-5" placeholder="Leave blank if unused" />
+                                            <button type="button" class="password-reveal" data-target="youtube-api-key-5" title="Show/Hide" aria-label="Show or hide">
+                                                <i data-lucide="eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <p class="input-hint">Up to 5 API keys (from separate Google Cloud projects) multiply your daily quota. Blank rows are ignored; Chatter rotates to the next key automatically when one is exhausted.</p>
                                     <button id="btn-test-youtube-oauth" class="btn-secondary" style="margin-top: 4px; width: 100%;">
                                         <i data-lucide="check-circle"></i> Test Connection
                                     </button>
@@ -657,6 +697,32 @@
             <div class="user-modal-profile" id="user-modal-profile">
                 <img class="user-modal-avatar" id="user-modal-avatar" alt="Avatar" />
                 <div class="user-modal-stats" id="user-modal-stats"></div>
+            </div>
+            <div class="user-modal-moderation" id="user-modal-moderation">
+                <div class="moderation-group" data-platform="twitch">
+                    <span class="moderation-label"><img src="assets/twitch-logo.svg" class="mod-platform-logo" alt="Twitch" /> Twitch</span>
+                    <button class="btn-warn btn-sm" id="btn-user-timeout" title="Timeout user" disabled>
+                        <i data-lucide="clock"></i> Timeout
+                    </button>
+                    <button class="btn-danger btn-sm" id="btn-user-ban" title="Ban user" disabled>
+                        <i data-lucide="ban"></i> Ban
+                    </button>
+                </div>
+                <div class="moderation-group" data-platform="youtube">
+                    <span class="moderation-label"><img src="assets/yt-logo.svg" class="mod-platform-logo" alt="YouTube" /> YouTube</span>
+                    <button class="btn-danger btn-sm" id="btn-user-ban-yt" title="Ban user" disabled>
+                        <i data-lucide="ban"></i> Ban
+                    </button>
+                </div>
+                <div class="moderation-duration">
+                    <label for="user-timeout-input">Timeout</label>
+                    <input type="number" id="user-timeout-input" min="1" max="1209600" value="600" class="timeout-input" />
+                    <select id="user-timeout-unit" class="timeout-unit">
+                        <option value="1" selected>sec</option>
+                        <option value="60">min</option>
+                        <option value="3600">hr</option>
+                    </select>
+                </div>
             </div>
             <div class="user-mute-keyword-row">
                 <input type="text" id="user-mute-keyword-input" placeholder="Also mute containing..." class="mute-input" />

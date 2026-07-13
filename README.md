@@ -436,7 +436,7 @@ Requires .NET 8 SDK. Output is a single `.exe` in `bin\Debug\net8.0-windows\`.
 
 ## License
 
-This project is **open source**. Feel free to use, modify, and distribute.
+This project is owned by [github.com/Dhruv1667/Chatter](https://github.com/Dhruv1667/Chatter/). All rights reserved. Do not redistribute, rehost, or republish without explicit permission from the owner.
 
 ---
 

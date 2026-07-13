@@ -968,6 +968,38 @@ input[type="password"]:focus::placeholder {
     height: 14px;
 }
 
+.btn-warn {
+    background-color: rgba(255, 168, 0, 0.10);
+    color: #ffb84d;
+    border: 1px solid rgba(255, 168, 0, 0.22);
+}
+
+.btn-warn:hover:not(:disabled) {
+    background-color: rgba(255, 168, 0, 0.18);
+    box-shadow: 0 0 14px rgba(255, 168, 0, 0.2);
+    border-color: rgba(255, 168, 0, 0.4);
+    transform: translateY(-1px);
+}
+
+.btn-danger {
+    background-color: rgba(255, 71, 87, 0.10);
+    color: #ff6b7a;
+    border: 1px solid rgba(255, 71, 87, 0.22);
+}
+
+.btn-danger:hover:not(:disabled) {
+    background-color: rgba(255, 71, 87, 0.18);
+    box-shadow: 0 0 14px rgba(255, 71, 87, 0.2);
+    border-color: rgba(255, 71, 87, 0.4);
+    transform: translateY(-1px);
+}
+
+.btn-warn:disabled,
+.btn-danger:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 .disconnect-btn {
     color: var(--accent-youtube);
     border-color: rgba(240, 112, 112, 0.3);
@@ -3382,6 +3414,69 @@ body.bg-theme-light {
     background: rgba(255, 71, 87, 0.15);
     color: #ff4757;
     border-color: rgba(255, 71, 87, 0.3);
+}
+
+/* --- User Modal Moderation --------------------------------- */
+.user-modal-moderation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-color);
+    background: rgba(0, 0, 0, 0.12);
+}
+
+.moderation-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.moderation-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-right: 2px;
+}
+
+.mod-platform-logo {
+    width: 15px;
+    height: 15px;
+    opacity: 0.85;
+}
+
+.moderation-duration {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.moderation-duration .timeout-input {
+    width: 64px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input, rgba(255, 255, 255, 0.06));
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.72rem;
+}
+
+.moderation-duration .timeout-unit {
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input, rgba(255, 255, 255, 0.06));
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.72rem;
 }
 
 /* --- Toolbar Button Active State -------------------------- */

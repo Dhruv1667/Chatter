@@ -32,10 +32,11 @@ const DEFAULT_CONFIG = {
     accentColor: '#78a8ff',
     bgTheme: 'default',
     bgCustomColor: '#1a1a2e',
-    twitchOAuth: { enabled: false, clientId: '', accessToken: '', username: '', tokenExpiry: null },
-    youtubeOAuth: { enabled: false, apiKey: '', clientId: '', clientSecret: '', accessToken: '', refreshToken: '', tokenExpiry: null },
+    twitchOAuth: { enabled: false, clientId: '', accessToken: '', username: '', userId: '', avatarUrl: '', tokenExpiry: null, moderatorEnabled: false },
+    youtubeOAuth: { enabled: false, apiKey: '', apiKeys: [], clientId: '', clientSecret: '', accessToken: '', refreshToken: '', tokenExpiry: null },
     mutes: [],
-    showMuteIndicator: true
+    showMuteIndicator: true,
+    defaultTimeoutSeconds: 600
 };
 
 const StorageManager = {

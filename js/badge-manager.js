@@ -101,7 +101,7 @@ class BadgeManager {
         const key = `twitch-${broadcasterId}`;
         if (this.fetchedChannels.has(key) || this.noCredsChannels.has(key)) return;
 
-        const clientId = oauthConfig?.clientId || 'vc4oycdo02qrc1iuzxa22q4qpg0m0u';
+        const clientId = oauthConfig?.clientId || 'kglnjg8bthvpwc56vm1a4q4ouxzoxb';
         if (!clientId) {
             console.log('[Badges] No client ID available');
             this.noCredsChannels.add(key);
@@ -194,7 +194,7 @@ class BadgeManager {
 
     async fetchTwitchBadgeForSubscriber(broadcasterId, oauthConfig) {
         if (!broadcasterId) return null;
-        const clientId = oauthConfig?.clientId || 'vc4oycdo02qrc1iuzxa22q4qpg0m0u';
+        const clientId = oauthConfig?.clientId || 'kglnjg8bthvpwc56vm1a4q4ouxzoxb';
         // Try with Bearer token first, then fall back to Client-ID only
         const attempts = [];
         if (oauthConfig?.accessToken) {

@@ -32,6 +32,10 @@ class TwitchConnector {
             tokenChanged
         });
         this.oauthConfig = oauthConfig;
+        // Cache the moderator's user id so moderation calls (ban/timeout) can use it
+        // as the required moderator_id without re-resolving it each time.
+        this.moderatorId = oauthConfig.moderatorId || oauthConfig.userId || null;
+        this._broadcasterId = null;
         // Clear profile cache when token changes so stale empty entries get re-fetched
         if (tokenChanged) {
             this.profileImageCache.clear();
@@ -585,6 +589,100 @@ class TwitchConnector {
                 }
             }
         });
+    }
+
+    // Resolve a channel login (e.g. the connected channel) to its numeric user id
+    // via the Helix users endpoint. Cached for the lifetime of the connector.
+    async getBroadcasterId(login) {
+        const channel = (login || this.channel || '').trim().toLowerCase();
+        if (!channel) return null;
+        if (this._broadcasterId && this._broadcasterLogin === channel) return this._broadcasterId;
+        if (!this.oauthConfig?.accessToken || !this.oauthConfig?.clientId) {
+            console.warn('[Twitch] Cannot resolve broadcaster id — missing OAuth config');
+            return null;
+        }
+        try {
+            const url = `https://api.twitch.tv/helix/users?login=${encodeURIComponent(channel)}`;
+            const resp = await fetch(url, {
+                headers: {
+                    'Client-ID': this.oauthConfig.clientId,
+                    'Authorization': `Bearer ${this.oauthConfig.accessToken}`
+                }
+            });
+            if (!resp.ok) {
+                console.error(`[Twitch] Broadcaster id lookup failed (${resp.status})`);
+                return null;
+            }
+            const data = await resp.json();
+            const id = data?.data?.[0]?.id || null;
+            if (id) {
+                this._broadcasterId = id;
+                this._broadcasterLogin = channel;
+            }
+            return id;
+        } catch (err) {
+            console.error('[Twitch] Broadcaster id lookup error:', err);
+            return null;
+        }
+    }
+
+    // Moderate a user in the connected channel.
+    //   userId:   target user id to ban/timeout
+    //   duration: seconds; omit/0 for a permanent ban, >0 for a timeout
+    //   reason:   optional moderation reason
+    // Returns { success, message }.
+    async banUser({ userId, duration = 0, reason = '' }) {
+        if (!this.oauthConfig?.accessToken || !this.oauthConfig?.clientId) {
+            return { success: false, message: 'Twitch OAuth required for moderation' };
+        }
+        if (!this.moderatorId) {
+            return { success: false, message: 'Moderator id unavailable — re-authorize Twitch' };
+        }
+        if (!userId) {
+            return { success: false, message: 'Target user id not found' };
+        }
+        if (!this.channel) {
+            return { success: false, message: 'Not connected to a channel' };
+        }
+
+        const broadcasterId = await this.getBroadcasterId(this.channel);
+        if (!broadcasterId) {
+            return { success: false, message: `Could not resolve broadcaster id for #${this.channel}` };
+        }
+
+        const url = `https://api.twitch.tv/helix/moderation/bans?broadcaster_id=${broadcasterId}&moderator_id=${this.moderatorId}`;
+        const body = {
+            data: {
+                user_id: String(userId),
+                reason: reason
+            }
+        };
+        if (duration && duration > 0) {
+            body.data.duration = Math.floor(duration);
+        }
+
+        try {
+            const resp = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Client-ID': this.oauthConfig.clientId,
+                    'Authorization': `Bearer ${this.oauthConfig.accessToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(body)
+            });
+            if (resp.ok) {
+                const action = (duration && duration > 0) ? `Timed out user ${userId}` : `Banned user ${userId}`;
+                return { success: true, message: action };
+            }
+            const errBody = await resp.json().catch(() => ({}));
+            const msg = errBody?.message || `Twitch moderation failed (${resp.status})`;
+            console.error('[Twitch] banUser failed:', resp.status, errBody);
+            return { success: false, message: msg };
+        } catch (err) {
+            console.error('[Twitch] banUser error:', err);
+            return { success: false, message: 'Network error during moderation' };
+        }
     }
 
     sendMessage(message) {
