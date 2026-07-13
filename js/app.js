@@ -1137,6 +1137,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const connectYoutubeChannel = (channelId) => {
         if (!channelId) return;
+        if (!state.config.youtubeOAuth.apiKeys || !state.config.youtubeOAuth.apiKeys.length) {
+            showToast('YouTube API key required to read chat.', { type: 'warning' });
+            if (typeof youtube.onStatus === 'function') youtube.onStatus('error', 'YouTube API key required');
+            return;
+        }
         state.config.youtubeChannelId = channelId;
         saveConfig();
         youtube.setConfig({
@@ -2753,7 +2758,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const apiKeys = getYtApiKeys();
         if (!apiKeys.length) {
-            showToast('Please enter a YouTube API Key.', { type: 'warning' });
+            showToast('YouTube API key required to read chat.', { type: 'warning' });
             return;
         }
         let channelId = state.config.youtubeChannelId;
@@ -2867,7 +2872,7 @@ document.addEventListener('DOMContentLoaded', () => {
     dom.btnTestYoutubeOauth.addEventListener('click', async () => {
         const apiKeys = getYtApiKeys();
         if (!apiKeys.length) {
-            showToast('Please enter an API Key.', { type: 'warning' });
+            showToast('YouTube API key required.', { type: 'warning' });
             return;
         }
         state.config.youtubeOAuth.apiKeys = apiKeys;

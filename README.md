@@ -5,7 +5,7 @@
 <h1 align="center">Chatter</h1>
 
 <p align="center">
-  <strong>Open Source Stream Chat Aggregator</strong><br>
+   <strong>Stream Chat Aggregator</strong><br>
   A sleek, desktop-style chat application for Twitch and YouTube live streams.<br>
   Unified feed, split view, read markers, emote support, zen mode, and more.
 </p>
@@ -66,7 +66,7 @@ Then open `http://localhost:3000` (browser needed, some features may be limited 
 | Requirement | Details |
 |-------------|---------|
 | **Twitch OAuth** | Client ID + Access Token for profile pictures and higher rate limits |
-| **YouTube API Key** | For YouTube chat polling (can work without it) |
+| **YouTube API Key(s)** | **Required** for YouTube chat polling. Up to 5 keys (from separate Google Cloud projects) multiply your daily quota; blank rows are ignored |
 
 ---
 
@@ -75,7 +75,7 @@ Then open `http://localhost:3000` (browser needed, some features may be limited 
 ### Chat Aggregation
 
 - **Twitch** — Connect via IRC WebSocket (anonymous or OAuth)
-- **YouTube** — Connect via Live Chat API polling
+- **YouTube** — Connect via Live Chat API polling (**a YouTube Data API key is required** to read chat). Chat shows live messages from the moment you connect (no historical backfill), and supports up to 5 API keys (from separate Google Cloud projects) that multiply your daily quota and rotate automatically when one is exhausted
 - **Unified Feed** — All messages from all platforms in a single scrollable list
 - **Split View** — Separate columns per platform side-by-side
 
@@ -189,7 +189,7 @@ Settings are grouped into six collapsible sidebar sections:
 
 1. Expand the **YouTube** section in the sidebar
 2. Enter a **Channel ID** (the string after `/channel/` in the URL)
-3. Enter a **YouTube Data API v3 Key** (optional but recommended)
+3. Enter up to **5 YouTube Data API v3 Keys** in the five API Key fields (required for chat). Blank rows are ignored, and Chatter automatically rotates to the next key when one hits its daily quota
 4. To **send** chat messages, you must link an account:
    - In **Google Cloud Console**, create an OAuth client of type **"Web application"** (a *Desktop app* client rejects custom `http://localhost/...` redirect URIs and fails with "request is invalid")
    - Enable the **YouTube Data API v3** on the project
@@ -436,7 +436,7 @@ Requires .NET 8 SDK. Output is a single `.exe` in `bin\Debug\net8.0-windows\`.
 
 ## License
 
-This project is owned by [github.com/Dhruv1667](https://github.com/Dhruv1667). All rights reserved. Do not redistribute, rehost, or republish without explicit permission from the owner.
+This project is owned by [github.com/Dhruv1667](https://github.com/Dhruv1667/). All rights reserved. Do not redistribute, rehost, or republish without explicit permission from the owner.
 
 ---
 
